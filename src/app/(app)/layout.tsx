@@ -7,8 +7,9 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireCtx();
+  const env = getEnv();
   return (
-    <Shell label={ctx.label} localMode={getEnv().mode === "local"} logout={logout}>
+    <Shell label={ctx.label} localMode={env.mode === "local"} localSeed={env.localSeed} logout={logout}>
       {children}
     </Shell>
   );

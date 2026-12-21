@@ -22,7 +22,9 @@ export default async function LoginPage() {
         {env.mode === "local" ? (
           <div className="space-y-3">
             <Notice tone="info" title="Modo local">
-              Banco embutido (PGlite), dados fictícios e respostas simuladas. Nenhuma chamada paga.
+              {env.localSeed
+                ? "Banco embutido (PGlite), dados fictícios e respostas simuladas. Nenhuma chamada paga."
+                : "Banco embutido (PGlite) neste computador, sem dados fictícios. Seus leads ficam salvos em .data/."}
             </Notice>
             {DEMO_USERS.map((u) => (
               <form key={u.id} action={loginLocal.bind(null, u.id)}>
@@ -31,7 +33,7 @@ export default async function LoginPage() {
                 </Button>
               </form>
             ))}
-            <p className="text-[11.5px] text-faint">Use as duas contas para conferir o isolamento de dados.</p>
+            {env.localSeed ? <p className="text-[11.5px] text-faint">Use as duas contas para conferir o isolamento de dados.</p> : null}
           </div>
         ) : (
           <SupabaseLogin url={env.supabaseUrl} anonKey={env.supabaseAnonKey} />
