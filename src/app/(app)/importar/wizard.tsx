@@ -2,13 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { createImportAction, previewCsvAction } from "@/app/actions";
+import { createImportAction, previewImportAction } from "@/app/actions";
 import { IMPORT_FIELDS, type ImportField, type Mapping } from "@/lib/domain/csv-import";
 import { Button, Card, CardHeader, Label, Notice, Select } from "@/components/ui";
 
+function toForm(file: File) {
+  const data = new FormData();
+  data.append("arquivo", file);
+  return data;
+}
+
 export function ImportWizard() {
   const router = useRouter();
-  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<{ headers: string[]; sample: Record<string, string>[]; total: number; errors: string[] } | null>(null);
   const [mapping, setMapping] = useState<Mapping>({});
   const [error, setError] = useState<string | null>(null);
@@ -17,15 +23,13 @@ export function ImportWizard() {
   async function onFile(f: File | undefined) {
     setError(null);
     setPreview(null);
+    setFile(null);
     if (!f) return;
+    // Validação de tamanho para feedback rápido; o servidor valida formato e conteúdo.
     if (f.size > 5 * 1024 * 1024) return setError("Arquivo maior que 5 MB.");
-    const buf = await f.arrayBuffer();
-    // UTF-8 por padrão; se houver caracteres inválidos, tenta Windows-1252 (comum em exportações do Excel).
-    let text = new TextDecoder("utf-8").decode(buf);
-    if (text.includes("\uFFFD")) text = new TextDecoder("windows-1252").decode(buf);
-    setFile({ name: f.name, text });
+    setFile(f);
     start(async () => {
-      const r = await previewCsvAction(text);
+      const r = await previewImportAction(toForm(f));
       if (!r.ok) return setError(r.error);
       setPreview(r.data);
       setMapping(r.data.mapping);
@@ -35,7 +39,7 @@ export function ImportWizard() {
   function submit() {
     if (!file) return;
     start(async () => {
-      const r = await createImportAction(file.name, file.text, mapping);
+      const r = await createImportAction(toForm(file), mapping);
       if (!r.ok) return setError(r.error);
       router.push(`/importar/${r.data}`);
     });
@@ -44,8 +48,11 @@ export function ImportWizard() {
   return (
     <div className="space-y-4">
       <Card className="p-4">
-        <Label htmlFor="csv">Arquivo CSV (separado por vírgula ou ponto e vírgula, até 5 MB)</Label>
-        <input id="csv" type="file" accept=".csv,text/csv" onChange={(e) => onFile(e.target.files?.[0])} className="block text-[13px] file:mr-3 file:rounded-md file:border file:border-border file:bg-panel file:px-3 file:py-1.5 file:text-[13px]" />
+        <Label htmlFor="arquivo">Arquivo CSV ou Excel (.xlsx), até 5 MB</Label>
+        <p id="arquivo-ajuda" className="mb-2 text-[12.5px] text-muted">
+          CSV pode usar vírgula ou ponto e vírgula. No Excel (.xlsx), lemos a primeira planilha e usamos o valor calculado das fórmulas. Em colunas de telefone e códigos, formate como Texto antes de digitar, senão o Excel pode apagar zeros à esquerda.
+        </p>
+        <input id="arquivo" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="arquivo-ajuda" onChange={(e) => onFile(e.target.files?.[0])} className="block text-[13px] file:mr-3 file:rounded-md file:border file:border-border file:bg-panel file:px-3 file:py-1.5 file:text-[13px]" />
         {pending && !preview ? <p className="mt-2 text-[12.5px] text-muted">Lendo arquivo…</p> : null}
       </Card>
       {error ? <Notice tone="danger">{error}</Notice> : null}

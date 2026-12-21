@@ -34,7 +34,8 @@ O modo local também serve para trabalhar de verdade, com os dados guardados só
    Na primeira vez, ele cria o `.env.local` com `LOCAL_SEED=false` (sem leads fictícios), `LOCAL_DATA_DIR=.data/real` e um `LOCAL_SESSION_SECRET` gerado na hora. Depois instala as dependências, inicia o app e abre http://localhost:3000. Um `.env.local` existente nunca é sobrescrito. Deixe a janela aberta enquanto usa; feche para parar.
 3. Entre com a **Conta Demo A**. Ela começa vazia.
 4. Traga os leads:
-   - **Importar CSV:** preencha `exemplos/modelo-leads.csv` (Excel ou Google Sheets, salvando como CSV) e importe. As colunas já são reconhecidas.
+   - **Importar lista:** preencha `exemplos/modelo-leads.csv` no Excel e envie o **próprio arquivo .xlsx** em *Importar leads* (até 5 MB). Não precisa salvar como CSV. A primeira planilha é lida; fórmulas entram com o valor calculado. Também aceita CSV (vírgula ou ponto e vírgula, Excel ou Google Sheets). As colunas já são reconhecidas.
+     - **Antes de digitar telefones e códigos** (ex.: código IBGE, ID externo), selecione as colunas e formate como **Texto**. Se o Excel guardar um número, zeros à esquerda se perdem (ex.: `00123` vira `123`). Números com vírgula (ex.: nota `4,6`) são lidos normalmente.
    - **Cadastro manual:** Leads → Novo lead.
    - **Google Places:** exige chave e permissões (ver “Configurar Google Places”).
 5. **IA de verdade (opcional):** no `.env.local`, troque `# ANTHROPIC_API_KEY=sk-ant-...` por `ANTHROPIC_API_KEY=sua-chave` e reinicie. Sem a chave, a geração continua simulada e sinalizada na tela.
@@ -144,13 +145,14 @@ Na primeira entrada, cada usuário ganha uma conta própria (`ensureAccount`).
 ## Deploy na Vercel
 
 1. Importe o repositório na Vercel (framework Next.js detectado).
-2. Configure as variáveis do `.env.example` (no mínimo `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `CRON_SECRET`, `LOCAL_SESSION_SECRET` qualquer). **Não** defina `APP_MODE=local` — o app se recusa a rodar em modo local na Vercel.
-3. Recursos exigidos:
+2. Limite de upload: CSV/XLSX de até 5 MB. A Vercel recusa corpos de requisição acima de cerca de 4,5 MB em Functions, então arquivos entre 4,5 e 5 MB podem falhar em produção; nesse caso, divida a lista.
+3. Configure as variáveis do `.env.example` (no mínimo `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `CRON_SECRET`, `LOCAL_SESSION_SECRET` qualquer). **Não** defina `APP_MODE=local` — o app se recusa a rodar em modo local na Vercel.
+4. Recursos exigidos:
    - **Vercel:** Functions Node.js com Fluid compute (duração padrão de 300 s cobre os lotes curtos; a rota do cron usa `maxDuration = 60`), **Cron Jobs** (1/dia no Hobby; frequente no Pro — ver decisão 3).
    - **Supabase:** Postgres + Auth (plano Free funciona para começar; o pooler em modo transação é obrigatório para serverless).
    - **Google Cloud:** projeto com faturamento ativo e Places API (New); Maps JavaScript API opcional.
    - **Anthropic:** conta com créditos de API.
-4. Depois do deploy, entre, configure pesos em **Configurações** e teste uma descoberta por cidade com teto baixo.
+5. Depois do deploy, entre, configure pesos em **Configurações** e teste uma descoberta por cidade com teto baixo.
 
 ---
 
@@ -176,9 +178,10 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 
 ## O que foi testado
 
-`tests/` (59 testes) cobre:
+`tests/` (70 testes) cobre:
 
 - Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
+- Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`; proteção contra "zip bomb" e planilhas grandes demais.
 - Score: desconhecido ≠ ausência verificada; fechado permanentemente = 0 e oculto; máximo 80; exclusividades; pesos editáveis com validação; máximo 0 → 0.
 - Pipeline, resultado e follow-up.
 - Isolamento entre duas contas **pela aplicação e pelo banco** (leads, histórico, jobs, unidades, importações, versões, evidências, chamadas, contadores, registro DNC, exportação; contexto forjado; `anon`).
