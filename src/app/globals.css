@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #fbfbfa;
+  --panel: #ffffff;
+  --sunken: #f4f4f2;
+  --fg: #1b1b1a;
+  --muted: #6b6a66;
+  --faint: #9b9a95;
+  --border: #e6e5e1;
+  --border-strong: #d4d3ce;
+  --accent: #d9480f;
+  --accent-fg: #ffffff;
+  --accent-soft: #fff1e8;
+  --hot: #c2410c;
+  --hot-soft: #ffedd5;
+  --warm: #a16207;
+  --warm-soft: #fef3c7;
+  --cold: #475569;
+  --cold-soft: #eef2f6;
+  --ok: #15803d;
+  --ok-soft: #e7f6ec;
+  --danger: #b91c1c;
+  --danger-soft: #fdecec;
+  --info: #1d4ed8;
+  --info-soft: #e8efff;
+  --ring: #d9480f55;
+}
+
+.dark {
+  --bg: #111110;
+  --panel: #191918;
+  --sunken: #151514;
+  --fg: #ecebe8;
+  --muted: #a3a29d;
+  --faint: #73726d;
+  --border: #2a2a28;
+  --border-strong: #3a3a37;
+  --accent: #ff7a3d;
+  --accent-fg: #1b0b02;
+  --accent-soft: #3a1c0e;
+  --hot: #ff9a5c;
+  --hot-soft: #3d1f10;
+  --warm: #f2c14e;
+  --warm-soft: #352a0e;
+  --cold: #9fb0c4;
+  --cold-soft: #1e242c;
+  --ok: #4ade80;
+  --ok-soft: #0f2a19;
+  --danger: #f87171;
+  --danger-soft: #3a1414;
+  --info: #93b4ff;
+  --info-soft: #172240;
+  --ring: #ff7a3d66;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-sunken: var(--sunken);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-hot: var(--hot);
+  --color-hot-soft: var(--hot-soft);
+  --color-warm: var(--warm);
+  --color-warm-soft: var(--warm-soft);
+  --color-cold: var(--cold);
+  --color-cold-soft: var(--cold-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 13.5px;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

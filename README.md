@@ -1,29 +1,171 @@
-# PixelForma CRM
+# PixelForma® CRM
 
-CRM de prospecção para a PixelForma®, com foco inicial em hamburguerias no Brasil. O projeto ajuda a identificar negócios que podem se beneficiar de um site próprio, preparar uma abordagem personalizada e acompanhar cada oportunidade até o fechamento.
+CRM de prospecção da PixelForma para negócios locais (início: hamburguerias). Descobre ou importa leads, calcula um score de oportunidade explicável, gera abordagens específicas com IA, abre o canal e acompanha o contato até o fechamento.
 
-**Status:** planejamento e documentação inicial. A implementação do aplicativo é a próxima etapa.
+Jornada: **região ou CSV → revisar leads → entender o score → gerar/editar abordagem → abrir o canal → registrar resultado → agendar follow-up.**
 
-## Como funciona
+---
 
-1. Cadastre ou importe leads por CSV. Use a descoberta por região quando houver um provedor habilitado.
-2. Filtre as empresas e veja a pontuação comercial com a explicação de cada critério.
-3. Gere um diagnóstico e um rascunho de abordagem para WhatsApp, Instagram ou ligação.
-4. Revise o texto, faça o contato manualmente e registre o resultado.
-5. Acompanhe a oportunidade pelo Kanban e agende o próximo follow-up.
+## Início rápido (modo local, sem nenhuma credencial)
 
-## Stack prevista
+```bash
+npm install
+npm run dev            # http://localhost:3000
+```
 
-| Camada | Tecnologia |
-| --- | --- |
-| Aplicativo web | Next.js App Router, TypeScript, Tailwind CSS e shadcn/ui |
-| Dados e autenticação | Supabase Postgres e Auth com RLS |
-| Diagnóstico e rascunhos | Anthropic Messages API, usando Claude Haiku 5.5 por padrão |
-| Localidades e descoberta | IBGE e provedores autorizados, com Google Places (New) opcional |
-| Hospedagem | Vercel |
+Sem `DATABASE_URL`, o app sobe em **modo local**:
 
-## Documentação
+- Postgres embutido (**PGlite**, Postgres real em WASM) em `.data/pglite`, com as mesmas migrations e políticas RLS da produção.
+- Duas contas demo fictícias (A e B) para conferir o isolamento.
+- Seed fictício (nomes, telefones e avaliações inventados, marcados como `[SIMULADO]`).
+- Provedor de descoberta **simulado** e gerador de mensagens **simulado** — sinalizados na interface como “Simulado/Resposta simulada”. Custos exibidos são simulados.
 
-- [Especificação do projeto](ESPECIFICACAO.md) — escopo, regras e critérios de aceite.
-- [Instruções para o agente](AGENTS.md) — início da implementação no Claude Console, Claude Code ou outro agente de desenvolvimento.
+Para zerar: apague `.data/`.
 
+## Verificações
+
+```bash
+npm run lint
+npm run typecheck
+npm test               # Vitest: domínio + Postgres real (PGlite) com RLS
+npm run build
+# Demonstração ponta a ponta em navegador real (opcional):
+npm start -- -p 3100 & node scripts/e2e-local.mjs   # requer Chrome (CHROME_PATH)
+```
+
+---
+
+## Arquitetura
+
+| Camada | Escolha |
+|---|---|
+| Web | Next.js 16 (App Router, Server Actions), TypeScript, Tailwind 4, componentes no estilo shadcn/ui em `src/components` |
+| Dados | Supabase Postgres via `DATABASE_URL` (pooler, modo transação). Local/testes: PGlite |
+| Auth | Supabase Auth (e-mail/senha). Local: contas demo com cookie assinado (HMAC) |
+| Isolamento | **Toda** consulta de usuário roda numa transação com `set local role authenticated` + `request.jwt.claims` → o RLS do Postgres se aplica. Além disso, cada query filtra `account_id` |
+| Fila | Postgres (`job_units` + `FOR UPDATE SKIP LOCKED`) |
+| IA | Anthropic Messages API com saída estruturada (tool use) e validação no backend |
+| Descoberta | Google Places API (New) — Text Search com máscara de campos; provedor simulado no modo local |
+| Regiões | API de localidades do IBGE (com lista reduzida embutida para uso offline) |
+
+Pastas principais:
+
+```
+supabase/migrations/      schema + RLS (fonte única para produção, local e testes)
+db/local/                 shim mínimo do Supabase (roles + auth.uid()) só para PGlite
+prompts/abordagem.v1.md   prompt de sistema da IA (editável)
+src/lib/domain/           regras puras: score, telefone, CSV, exportação, SSRF, preços, proveniência
+src/lib/ai/               fatos com IDs, validação, geração (Anthropic e simulada)
+src/lib/providers/        Places (real e simulado), IBGE
+src/lib/queue/            worker da fila, provedores habilitados
+src/lib/server/           serviços (leads, importação, mensagens, contato, jobs, limites)
+src/app/                  páginas, Server Actions e rotas de API
+tests/                    testes (tests/db usa Postgres real com RLS)
+```
+
+### Tabelas
+
+`accounts`, `account_members`, `account_settings` (pesos/faixas/preferências/orçamento), `leads` (com `field_sources` = proveniência por campo e `manual_overrides`), `dnc_registry` (oposição persistente), `lead_evidence`, `message_versions`, `interactions` (histórico), `jobs`, `job_units`, `provider_calls`, `imports`, `import_rows`, `usage_counters`. Todas com RLS (`is_member(account_id)`); `anon` não tem privilégio nenhum. Não há arquivos persistidos (CSV é processado em memória e exportações são geradas sob demanda), portanto **não há buckets de Storage nem políticas de Storage**.
+
+---
+
+## Decisões que afetam funcionamento, custo ou deploy
+
+1. **Fila no próprio Postgres, sem serviço extra.** Unidades de trabalho com lease (`locked_until`), `SKIP LOCKED`, tentativas, backoff exponencial com *full jitter* e respeito a `Retry-After`. Checkpoint por página do Text Search na mesma transação dos leads; `upsert` por `(conta, provedor, ID externo)` → retomar não duplica.
+2. **Consumidor da fila acionado de três formas:** (a) `after()` logo após criar/retomar um job (processa ~25 s); (b) a tela do job chama `/api/jobs/:id?avancar=1` a cada 3 s enquanto aberta (só unidades da conta do usuário); (c) **Vercel Cron** em `/api/queue/run` (protegido por `CRON_SECRET`). O estado fica no banco, então o progresso independe da aba.
+3. **Cron e plano da Vercel.** No **Hobby**, cron roda no máximo 1×/dia (expressões mais frequentes falham no deploy), por isso o `vercel.json` vem com `17 6 * * *`. No **Pro**, troque para `*/2 * * * *` para jobs longos (estado/Brasil) avançarem sem aba aberta. Alternativas no Hobby: Vercel Schedules (verifique a frequência disponível no seu plano) ou um agendador externo chamando `/api/queue/run` com o header `Authorization: Bearer $CRON_SECRET`.
+4. **Orçamento atômico.** Antes de cada requisição paga: `update jobs set reserved_usd = reserved_usd + custo where reserved_usd + custo <= budget_cap_usd` — e uma `CHECK` no banco impede reservar acima do teto mesmo com escrita direta. Ao não conseguir reservar, o job **pausa** e pede confirmação para ampliar o teto. Reservas não são devolvidas (conservador).
+5. **Chamadas de resultado incerto.** Cada chamada externa é gravada como `pendente` **antes** de sair. Falha de rede ou processo interrompido → `incerto` e **contada no gasto** (pode ter sido cobrada). A estimativa inclui folga para retentativas.
+6. **Text Search Enterprise em vez de Pro + Place Details por lead.** Telefone, site, nota e nº de avaliações exigem SKU Enterprise. Uma página do Text Search Enterprise (até 20 lugares) custa US$ 0,035 → ~US$ 0,00175/lead; Place Details por lead custaria ≥ US$ 0,017. Avaliações (Atmosphere) ficam **sob demanda** na ficha. Preços em `src/lib/domain/pricing.ts`, tabela consultada em **2026-12-21** (o SKU de Place Details Enterprise + Atmosphere está marcado como *não verificado*).
+7. **Cota gratuita é hipótese explícita** e não é descontada da estimativa.
+8. **Limite de 60 resultados** por consulta é tratado como sinal de cobertura parcial: a unidade fica como “limite” e é subdividida por subdistritos/distritos do IBGE quando existirem (senão, marcada como parcial).
+9. **IA no servidor, com fatos identificados.** Cada fato recebe um ID (`fato:nota`, `ev:2`); a saída precisa citar IDs existentes. Validação no backend: formato (Zod), limite por canal (WhatsApp ≤ 400; Instagram ≤ 300; ligação 50–110 palavras), sem links, sem pedido de reunião, sem promessas, saudação com o nome do negócio, pergunta final, “recorrente” só com ≥ 2 evidências. Uma retentativa com o motivo da reprovação; depois, estado `erro`. Sem fatos suficientes, **não chama o modelo** e retorna “Dados insuficientes” com o dado que falta.
+10. **Reuso de geração** por hash de (fatos, canal, tom, versão do prompt, modelo). “Regenerar” cria nova versão; edição manual cria versão `editado` com `parent_id`.
+11. **WhatsApp exige autorização registrada.** Celular válido marca WhatsApp como *provável*; confirmação do canal e autorização de contato são campos separados. `wa.me` só abre com autorização registrada.
+12. **“Não contatar” persistente.** Ao marcar, as chaves do lead (telefone E.164, provedor+ID externo, nome+cidade+endereço) vão para `dnc_registry`; um trigger reaplica a marcação em inserções/atualizações — inclusive reimportação e atualização do provedor — e impede desmarcar sem limpar o registro.
+13. **Correções manuais prevalecem.** Campos editados entram em `manual_overrides`; upserts do provedor e mesclas de CSV não os sobrescrevem.
+14. **Retenção por campo.** O `place_id` fica; localização expira em `PLACES_RETENTION_LOCATION_DAYS`; demais conteúdos só são gravados se `retencao` estiver autorizado e `PLACES_RETENTION_CONTENT_DAYS > 0`. O worker apaga campos vencidos a cada execução (correções manuais ficam). Não há TTL genérico da resposta inteira.
+15. **Exportação**: todos os resultados do filtro (até 20 mil), campos sem permissão `exportacao` saem como `[não exportável]`, e valores que começam com `= + - @` (e variantes) recebem apóstrofo (CSV injection). No XLSX os valores são gravados como texto literal.
+
+---
+
+## Configurar Supabase
+
+1. Crie um projeto em supabase.com.
+2. Aplique as migrations:
+   - com a CLI: `supabase link --project-ref <ref>` e `supabase db push`; ou
+   - cole `supabase/migrations/*.sql` no SQL Editor (em ordem).
+   **Não** aplique `db/local/00_supabase_shim.sql` no Supabase (só serve ao PGlite).
+3. Auth → Providers: habilite *Email*. Em URL Configuration, cadastre `https://SEU-DOMINIO/auth/callback` como Redirect URL.
+4. Database → Connection string → **Transaction pooler** (porta 6543) → `DATABASE_URL`.
+5. Project Settings → API → `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+6. `SUPABASE_SERVICE_ROLE_KEY` **não é usada**. Rotinas internas (fila, bootstrap de conta) usam a conexão `DATABASE_URL` como dono das tabelas e sempre filtram `account_id` explicitamente.
+
+Na primeira entrada, cada usuário ganha uma conta própria (`ensureAccount`).
+
+## Configurar Google Places (e faturamento)
+
+1. No Google Cloud: crie/escolha um projeto, **ative o faturamento**, habilite **Places API (New)**.
+2. Crie uma chave de **servidor** restrita à Places API (New) (e, se possível, aos IPs de saída) → `GOOGLE_PLACES_API_KEY`.
+3. Defina orçamentos e alertas no Cloud Billing e cotas por minuto na API (proteção além do teto do app).
+4. **Antes de produção, leia os termos e políticas vigentes** (Google Maps Platform Terms, Service Specific Terms e políticas do Places API, incluindo armazenamento em cache, atribuições e exibição em mapas). Registre a conclusão e declare só os usos autorizados:
+   ```
+   PLACES_AUTHORIZED_USES=consulta,exibicao,retencao,score    # exemplo
+   PLACES_RETENTION_CONTENT_DAYS=...                          # conforme a política aplicável
+   ```
+   O que **depende de autorização** e fica desligado por padrão: retenção de conteúdo, busca em lote (estado/Brasil), exportação, uso em score e envio à IA. Sem `consulta`+`retencao`, a descoberta por Places fica desabilitada e a interface explica o motivo; cadastro manual, CSV, score, pipeline e IA continuam funcionando.
+5. Mapa: dados do Places só são exibidos em **Google Maps**. Para o mapa do painel, crie uma **chave separada** restrita à Maps JavaScript API e aos seus domínios → `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`. Sem ela, só leads que não vêm do Places aparecem na prévia esquemática.
+6. Avaliações exibidas na ficha indicam a ordem (relevância) e a atribuição. Nada do payload do Places vai para logs, para a fila persistente (os `payload`s das unidades guardam só termo/região) ou para a Anthropic sem o uso `ia` autorizado.
+
+## Configurar Anthropic
+
+`ANTHROPIC_API_KEY` e, opcionalmente, `ANTHROPIC_MODEL` (padrão `claude-haiku-5-5` — confirme o ID vigente na documentação oficial em docs.claude.com). Ajuste `AI_ESTIMATED_COST_PER_CALL_USD` ao preço do modelo escolhido; ele só alimenta estimativas e tetos. O prompt fica em `prompts/abordagem.v1.md`; a versão (nome + hash) é salva em cada rascunho e entra na chave de reuso.
+
+## Deploy na Vercel
+
+1. Importe o repositório na Vercel (framework Next.js detectado).
+2. Configure as variáveis do `.env.example` (no mínimo `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `CRON_SECRET`, `LOCAL_SESSION_SECRET` qualquer). **Não** defina `APP_MODE=local` — o app se recusa a rodar em modo local na Vercel.
+3. Recursos exigidos:
+   - **Vercel:** Functions Node.js com Fluid compute (duração padrão de 300 s cobre os lotes curtos; a rota do cron usa `maxDuration = 60`), **Cron Jobs** (1/dia no Hobby; frequente no Pro — ver decisão 3).
+   - **Supabase:** Postgres + Auth (plano Free funciona para começar; o pooler em modo transação é obrigatório para serverless).
+   - **Google Cloud:** projeto com faturamento ativo e Places API (New); Maps JavaScript API opcional.
+   - **Anthropic:** conta com créditos de API.
+4. Depois do deploy, entre, configure pesos em **Configurações** e teste uma descoberta por cidade com teto baixo.
+
+---
+
+## Privacidade e LGPD (resumo operacional)
+
+Os leads são empresas, mas telefones, nomes de sócios em razões sociais, avaliações com nomes de autores e perfis podem ser **dados pessoais** — dado publicamente acessível continua sujeito à LGPD.
+
+- **Finalidade:** prospecção comercial B2B de serviços de presença digital.
+- **Base legal aplicável:** em geral, **legítimo interesse** (art. 7º, IX) para contato B2B, com teste de balanceamento documentado (LIA) e respeito às expectativas do titular. Valide com assessoria jurídica.
+- **Minimização:** só campos necessários; avaliações limitadas a 5 evidências; nada de payloads de provedores em logs; IA recebe somente fatos autorizados.
+- **Retenção:** dados do Places conforme política por campo (acima); dados próprios enquanto houver relação comercial ou interesse legítimo — defina um prazo (ex.: 12 meses sem interação) e execute limpeza periódica.
+- **Exclusão:** “Excluir lead definitivamente” (na ficha) remove em cascata histórico, evidências e versões. Para eliminar o registro de oposição também, remova antes a marcação “Não contatar” (o registro existe justamente para honrar a oposição). Excluir a linha de `accounts` no banco remove todos os dados da conta em cascata.
+- **Oposição:** “Não contatar” bloqueia abordagens, lotes e reimportações (registro persistente). O resultado “Pediu para não ser contatado” aplica a marcação automaticamente.
+- **Segurança:** RLS em todas as tabelas, sessão e escopo verificados em ações, rotas, jobs, exportação e histórico; chaves privadas só no servidor; proteção SSRF na leitura de sites; cabeçalhos de segurança; limites por conta.
+
+## Segurança — detalhes
+
+- Leitura de sites (busca de Instagram): só HTTP/HTTPS, portas 80/443, sem credenciais na URL, bloqueio de IPs privados/loopback/link-local/CGNAT/multicast/ULA e IPv4 mapeado, validação a **cada redirecionamento**, timeout de 5 s, limite de 512 KB. Resta a janela teórica de *DNS rebinding* entre a checagem e a conexão; para eliminá-la, use um proxy de saída com allowlist.
+- Limites por conta (`LIMIT_*`): descobertas/dia, gerações/dia, exportações/hora, enriquecimentos/dia — contador atômico no banco.
+- Logs: só mensagens operacionais (IDs de job/unidade, status HTTP), sem dados pessoais nem payloads.
+
+---
+
+## O que foi testado
+
+`tests/` (55 testes) cobre:
+
+- Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
+- Score: desconhecido ≠ ausência verificada; fechado permanentemente = 0 e oculto; máximo 80; exclusividades; pesos editáveis com validação; máximo 0 → 0.
+- Pipeline, resultado e follow-up.
+- Isolamento entre duas contas **pela aplicação e pelo banco** (leads, histórico, jobs, unidades, importações, versões, evidências, chamadas, contadores, registro DNC, exportação; contexto forjado; `anon`).
+- Fila: retomar job interrompido sem duplicar; 40 reservas concorrentes não passam do teto; pausa no teto e retomada após ampliar com confirmação; backoff/`Retry-After`; chamadas incertas contadas; cancelar preserva resultados; lote só com quentes elegíveis.
+- IA: canal respeitado, evidências disponíveis, IDs inexistentes rejeitados, dados insuficientes sem chamada ao modelo, conteúdo externo isolado, campos sem permissão fora do prompt.
+- Contato: abrir WhatsApp não registra envio nem muda etapa; confirmação salva a versão exata; “Não contatar” bloqueia e sobrevive a reimportação e atualização do provedor.
+- Exportação CSV/XLSX segue o filtro e as permissões; neutraliza fórmulas.
+- Retenção por campo do Places; SSRF.
+
+`scripts/e2e-local.mjs` percorre a jornada inteira em Chrome real no modo local (capturas em `e2e-shots/`).

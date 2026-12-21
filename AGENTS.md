@@ -1,11 +1,17 @@
-# Instruções de desenvolvimento
+<!-- BEGIN:nextjs-agent-rules -->
 
-Leia o [README](README.md) e a [especificação](ESPECIFICACAO.md) antes de editar.
+## This is NOT the Next.js you know
 
-1. Inspecione o repositório e apresente um plano curto com arquitetura, schema, fila e ordem de entrega. Após o plano, prossiga com a implementação.
-2. Comece pela jornada com dados fictícios: login, importação, tabela, ficha e Kanban. Em seguida, implemente score, histórico, exportação e IA. Integrações pagas entram depois que a jornada local estiver funcional.
-3. Preserve o trabalho existente. Mantenha credenciais no servidor e fora do Git. Atualize o README com os passos de instalação e deploy conforme forem implementados.
-4. Execute lint, typecheck, testes e build. Documente o que foi verificado, o que usa simulação e o que depende de credenciais ou de autorização externa.
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
-O agente de desenvolvimento implementa o aplicativo. Dentro do CRM, use Claude Haiku 5.5 via Anthropic Messages API para produzir diagnóstico e rascunhos. Mantenha o modelo configurável em `ANTHROPIC_MODEL`, com padrão `claude-haiku-5-5`.
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
