@@ -78,6 +78,11 @@ describe("Overture: leitura do GeoParquet", () => {
     expect(smash.website).toBe("https://smashteste.com.br");
   });
 
+  it("mostra a UF sem o prefixo ISO do país", () => {
+    const p = toOverturePlace(rec({ addresses: [{ freeform: "R. do Comércio, 2233", locality: "Ijuí", region: "BR-RS", country: "BR" }] }));
+    expect(p.address).toBe("R. do Comércio, 2233, Ijuí, RS");
+  });
+
   it("mapeia a situação de funcionamento", () => {
     expect(toOverturePlace(rec({ operating_status: "permanently_closed" })).businessStatus).toBe("permanentemente_fechado");
     expect(toOverturePlace(rec({ operating_status: "temporarily_closed" })).businessStatus).toBe("temporariamente_fechado");

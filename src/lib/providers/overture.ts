@@ -329,7 +329,9 @@ export interface OverturePlace {
 export function toOverturePlace(r: OvertureRecord): OverturePlace {
   const name = r.names?.primary?.trim() || "(sem nome)";
   const a = r.addresses?.[0];
-  const address = a ? [a.freeform, a.locality, a.region].filter((x) => x && String(x).trim()).join(", ") || null : null;
+  // A região vem como código ISO (ex.: "BR-RS"); no Brasil, mostramos só a UF.
+  const region = a?.region ? String(a.region).replace(/^BR-/i, "") : null;
+  const address = a ? [a.freeform, a.locality, region].filter((x) => x && String(x).trim()).join(", ") || null : null;
   const pt = recordPoint(r);
   const links = [...(r.websites ?? []), ...(r.socials ?? [])];
   const instagram = links.map((u) => canonicalInstagramProfile(u)).find((u): u is string => !!u) ?? null;
