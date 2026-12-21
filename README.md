@@ -147,12 +147,12 @@ Na primeira entrada, cada usuário ganha uma conta própria (`ensureAccount`).
 1. Importe o repositório na Vercel (framework Next.js detectado).
 2. Limite de upload: CSV/XLSX de até 5 MB. A Vercel recusa corpos de requisição acima de cerca de 4,5 MB em Functions, então arquivos entre 4,5 e 5 MB podem falhar em produção; nesse caso, divida a lista.
 3. Configure as variáveis do `.env.example` (no mínimo `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `CRON_SECRET`, `LOCAL_SESSION_SECRET` qualquer). **Não** defina `APP_MODE=local` — o app se recusa a rodar em modo local na Vercel.
-3. Recursos exigidos:
+4. Recursos exigidos:
    - **Vercel:** Functions Node.js com Fluid compute (duração padrão de 300 s cobre os lotes curtos; a rota do cron usa `maxDuration = 60`), **Cron Jobs** (1/dia no Hobby; frequente no Pro — ver decisão 3).
    - **Supabase:** Postgres + Auth (plano Free funciona para começar; o pooler em modo transação é obrigatório para serverless).
    - **Google Cloud:** projeto com faturamento ativo e Places API (New); Maps JavaScript API opcional.
    - **Anthropic:** conta com créditos de API.
-4. Depois do deploy, entre, configure pesos em **Configurações** e teste uma descoberta por cidade com teto baixo.
+5. Depois do deploy, entre, configure pesos em **Configurações** e teste uma descoberta por cidade com teto baixo.
 
 ---
 
@@ -178,10 +178,10 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 
 ## O que foi testado
 
-`tests/` (67 testes) cobre:
+`tests/` (70 testes) cobre:
 
 - Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
-- Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`.
+- Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`; proteção contra "zip bomb" e planilhas grandes demais.
 - Score: desconhecido ≠ ausência verificada; fechado permanentemente = 0 e oculto; máximo 80; exclusividades; pesos editáveis com validação; máximo 0 → 0.
 - Pipeline, resultado e follow-up.
 - Isolamento entre duas contas **pela aplicação e pelo banco** (leads, histórico, jobs, unidades, importações, versões, evidências, chamadas, contadores, registro DNC, exportação; contexto forjado; `anon`).

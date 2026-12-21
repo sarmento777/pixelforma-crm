@@ -90,7 +90,8 @@ describe("leitura de .xlsx no servidor", () => {
 
   it("rejeita o que não é XLSX válido e o que não é CSV, com mensagem em português", async () => {
     await expectError(parseImportFile("modelo.xlsx", enc("Nome;Cidade\nBrasa;Ijuí\n")), "não é uma planilha .xlsx válida");
-    await expectError(parseImportFile("modelo.xlsx", new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 1, 2, 3])), "Não consegui abrir esta planilha");
+    // ZIP truncado: recusado já na inspeção do diretório central, antes de descompactar.
+    await expectError(parseImportFile("modelo.xlsx", new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 1, 2, 3])), "não é uma planilha .xlsx válida");
     await expectError(parseImportFile("antigo.xls", enc("x")), "Formato não suportado");
     await expectError(parseImportFile("vazio.csv", new Uint8Array()), "está vazio");
     await expectError(parseImportFile("binario.csv", new Uint8Array([0x50, 0x00, 0x4b])), "não é um CSV de texto válido");
@@ -101,5 +102,39 @@ describe("leitura de .xlsx no servidor", () => {
     const p = await parseImportFile("latin.csv", latin);
     expect(p.headers).toEqual(["Nome", "Cidade"]);
     expect(p.rows[0].Cidade).toBe("Ijuí");
+  });
+});
+
+describe("proteções do .xlsx", () => {
+  it("recusa ZIP que declara conteúdo descompactado grande demais (zip bomb)", async () => {
+    const { inspectZip, MAX_XLSX_UNCOMPRESSED_BYTES } = await import("@/lib/server/import-file");
+    const bytes = await makeXlsx([["Nome"], ["Brasa"]]);
+    expect(inspectZip(bytes).uncompressed).toBeLessThan(MAX_XLSX_UNCOMPRESSED_BYTES);
+    // Infla o tamanho declarado da primeira entrada do diretório central.
+    const forged = new Uint8Array(bytes);
+    const view = new DataView(forged.buffer);
+    let cd = -1;
+    for (let i = 0; i < forged.length - 4; i++) if (view.getUint32(i, true) === 0x02014b50) { cd = i; break; }
+    view.setUint32(cd + 24, MAX_XLSX_UNCOMPRESSED_BYTES + 1, true);
+    await expectError(parseImportFile("bomba.xlsx", forged), "grande demais depois de descompactada");
+  });
+
+  it("recusa planilha com linhas demais sem percorrer tudo", async () => {
+    const { MAX_XLSX_ROWS } = await import("@/lib/server/import-file");
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Leads");
+    ws.addRow(["Nome"]);
+    for (let i = 0; i < MAX_XLSX_ROWS; i++) ws.addRow([`Lead ${i}`]);
+    await expectError(parseImportFile("grande.xlsx", new Uint8Array(await wb.xlsx.writeBuffer())), "Máximo de 20000 linhas");
+  });
+
+  it("formatação aplicada até linhas distantes não gera milhares de linhas vazias", async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Leads");
+    ws.addRow(["Nome", "Telefone"]);
+    ws.addRow(["Brasa", "(11) 98888-1001"]);
+    ws.getCell("B100000").numFmt = "@"; // só formatação, sem valor
+    const p = await parseImportFile("formatada.xlsx", new Uint8Array(await wb.xlsx.writeBuffer()));
+    expect(p.rows).toEqual([{ Nome: "Brasa", Telefone: "(11) 98888-1001" }]);
   });
 });
