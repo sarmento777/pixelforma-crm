@@ -22,6 +22,28 @@ Sem `DATABASE_URL`, o app sobe em **modo local**:
 
 Para zerar: apague `.data/`.
 
+## Usar no seu PC com leads reais
+
+O modo local também serve para trabalhar de verdade, com os dados guardados só no seu computador:
+
+1. Crie um arquivo `.env.local` na raiz do projeto com:
+   ```
+   LOCAL_SEED=false
+   LOCAL_DATA_DIR=.data/real
+   LOCAL_SESSION_SECRET=uma-frase-longa-qualquer
+   # Opcional: mensagens escritas pela IA de verdade (pago por uso)
+   # ANTHROPIC_API_KEY=sk-ant-...
+   ```
+   `LOCAL_SEED=false` desliga os leads fictícios e o provedor simulado. Usar uma pasta nova (`.data/real`) separa seus dados da demonstração.
+2. Rode `npm run dev` e entre com a **Conta Demo A**. Ela começa vazia.
+3. Traga os leads:
+   - **Importar CSV:** preencha `exemplos/modelo-leads.csv` (Excel ou Google Sheets, salvando como CSV) e importe. As colunas já são reconhecidas.
+   - **Cadastro manual:** Leads → Novo lead.
+   - **Google Places:** exige chave e permissões (ver “Configurar Google Places”).
+4. **Backup:** copie a pasta `.data/real` de vez em quando. Apagá-la apaga seus leads.
+
+Sem `ANTHROPIC_API_KEY`, a geração continua simulada e sinalizada na tela; você pode editar o texto antes de usar.
+
 ## Verificações
 
 ```bash

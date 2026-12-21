@@ -43,6 +43,8 @@ export function getEnv() {
     mode,
     databaseUrl,
     localDataDir: process.env.LOCAL_DATA_DIR || ".data/pglite",
+    // false = modo local só com dados reais: sem leads fictícios e sem provedor simulado.
+    localSeed: process.env.LOCAL_SEED !== "false",
     localSessionSecret: process.env.LOCAL_SESSION_SECRET || "dev-only-local-secret-change-me",
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || "",
     supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "",
@@ -55,7 +57,7 @@ export function getEnv() {
       locationDays: Number(process.env.PLACES_RETENTION_LOCATION_DAYS || "30"),
       contentDays: Number(process.env.PLACES_RETENTION_CONTENT_DAYS || "0"),
     },
-    simulatedProvider: process.env.ENABLE_SIMULATED_PROVIDER === "true" || mode === "local",
+    simulatedProvider: process.env.ENABLE_SIMULATED_PROVIDER === "true" || (mode === "local" && process.env.LOCAL_SEED !== "false"),
     mapsBrowserKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY || "",
     cronSecret: process.env.CRON_SECRET || "",
     limits: {

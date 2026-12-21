@@ -11,8 +11,10 @@ export function getDb(): Promise<Database> {
       if (env.mode === "local") {
         const { createPgliteDatabase } = await import("./pglite");
         const db = await createPgliteDatabase(env.localDataDir);
-        const { seedIfEmpty } = await import("@/lib/seed");
-        await seedIfEmpty(db);
+        if (env.localSeed) {
+          const { seedIfEmpty } = await import("@/lib/seed");
+          await seedIfEmpty(db);
+        }
         return db;
       }
       const { createPostgresDatabase } = await import("./postgres");

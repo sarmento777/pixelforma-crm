@@ -34,7 +34,7 @@ function ThemeToggle() {
   );
 }
 
-export function Shell({ label, localMode, logout, children }: { label: string; localMode: boolean; logout: () => Promise<void>; children: React.ReactNode }) {
+export function Shell({ label, localMode, localSeed, logout, children }: { label: string; localMode: boolean; localSeed: boolean; logout: () => Promise<void>; children: React.ReactNode }) {
   const path = usePathname();
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
   return (
@@ -66,7 +66,7 @@ export function Shell({ label, localMode, logout, children }: { label: string; l
         </nav>
         <div className="space-y-2 border-t border-border p-3">
           {localMode ? (
-            <p className="rounded-md bg-info-soft px-2 py-1.5 text-[11.5px] text-info">Modo local: dados fictícios e respostas simuladas</p>
+            <p className="rounded-md bg-info-soft px-2 py-1.5 text-[11.5px] text-info">{localSeed ? "Modo local: dados fictícios e respostas simuladas" : "Modo local: dados salvos só neste computador"}</p>
           ) : null}
           <div className="flex items-center justify-between">
             <form action={logout}>
@@ -85,7 +85,7 @@ export function Shell({ label, localMode, logout, children }: { label: string; l
           PixelForma<span className="text-accent">®</span>
         </p>
         <div className="flex items-center gap-1">
-          {localMode ? <span className="rounded bg-info-soft px-1.5 py-0.5 text-[11px] text-info">Simulado</span> : null}
+          {localMode && localSeed ? <span className="rounded bg-info-soft px-1.5 py-0.5 text-[11px] text-info">Simulado</span> : null}
           <ThemeToggle />
         </div>
       </header>
