@@ -45,7 +45,7 @@ export function DiscoveryForm({ providers, defaultCap }: { providers: ProviderAv
   const [term, setTerm] = useState("hamburgueria");
   const [cap, setCap] = useState(String(defaultCap));
   const [confirmed, setConfirmed] = useState(false);
-  const [est, setEst] = useState<{ estimate: CostEstimate; queries: number; regions: string[]; simulated: boolean; requiresConfirmation: boolean } | null>(null);
+  const [est, setEst] = useState<{ estimate: CostEstimate; queries: number; regions: string[]; simulated: boolean; free: boolean; requiresConfirmation: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -73,7 +73,7 @@ export function DiscoveryForm({ providers, defaultCap }: { providers: ProviderAv
       if (!r.ok) return setError(r.error);
       setEst(r.data);
       setConfirmed(false);
-      if (Number(cap) < r.data.estimate.maxUsd) setCap(String(Math.ceil(r.data.estimate.maxUsd * 100) / 100));
+      if (!r.data.free && Number(cap) < r.data.estimate.maxUsd) setCap(String(Math.ceil(r.data.estimate.maxUsd * 100) / 100));
     });
   }
   function create() {
@@ -137,29 +137,40 @@ export function DiscoveryForm({ providers, defaultCap }: { providers: ProviderAv
             </div>
           ) : null}
         </div>
-        <Button onClick={estimate} disabled={pending || !scopeState?.enabled || (scope === "cidade" && !city)}>Revisar e estimar custo</Button>
+        {prov?.free ? (
+          <Notice tone="info" title="Gratuito, com dados abertos">
+            Lugares do Overture Maps (© Overture Maps Foundation, licenças CDLA-Permissive-2.0 e Apache-2.0). Traz telefone, site e Instagram quando existem, mas não traz nota nem avaliações. Por isso o score tende a ser mais baixo até você completar a ficha.
+          </Notice>
+        ) : null}
+        <Button onClick={estimate} disabled={pending || !scopeState?.enabled || (scope === "cidade" && !city)}>{prov?.free ? "Revisar busca" : "Revisar e estimar custo"}</Button>
         {est ? (
           <div className="space-y-3">
             <div className="rounded-md bg-sunken p-3 text-[12.5px]">
               <p><span className="text-muted">Termo:</span> “{term}”</p>
               <p><span className="text-muted">Regiões:</span> {est.regions.join(", ")}</p>
-              <p><span className="text-muted">Consultas planejadas:</span> <span className="tabular">{est.queries.toLocaleString("pt-BR")}</span> (áreas com 60 resultados serão subdivididas)</p>
+              {est.free ? (
+                <p><span className="text-muted">Cidades a varrer:</span> <span className="tabular">{est.queries.toLocaleString("pt-BR")}</span> · sem custo</p>
+              ) : (
+                <p><span className="text-muted">Consultas planejadas:</span> <span className="tabular">{est.queries.toLocaleString("pt-BR")}</span> (áreas com 60 resultados serão subdivididas)</p>
+              )}
             </div>
-            <EstimateView e={est.estimate} simulated={est.simulated} />
-            <div className="flex flex-wrap items-end gap-3">
+            {est.free ? null : <EstimateView e={est.estimate} simulated={est.simulated} />}
+            {est.free ? null : <div className="flex flex-wrap items-end gap-3">
               <div>
                 <Label htmlFor="cap">Teto do job (USD)</Label>
                 <Input id="cap" type="number" step="0.01" min="0.01" value={cap} onChange={(e) => setCap(e.target.value)} className="w-32" />
               </div>
               {Number(cap) < est.estimate.maxUsd ? <p className="text-[12px] text-warm">Abaixo do máximo estimado: o job pausa ao atingir o teto e pede nova confirmação.</p> : null}
-            </div>
+            </div>}
             {est.requiresConfirmation ? (
               <label className="flex items-start gap-2 rounded-md border border-warm/40 bg-warm-soft p-3 text-[12.5px] text-warm">
                 <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className="mt-0.5" />
-                Confirmo a busca {scope === "estado" ? "estadual" : "nacional"} com {est.queries.toLocaleString("pt-BR")} consultas e teto de US$ {Number(cap).toFixed(2)}.
+                {est.free
+                  ? <>Confirmo a busca {scope === "estado" ? "estadual" : "nacional"} em {est.queries.toLocaleString("pt-BR")} cidades. Pode levar vários minutos e baixar algumas centenas de MB.</>
+                  : <>Confirmo a busca {scope === "estado" ? "estadual" : "nacional"} com {est.queries.toLocaleString("pt-BR")} consultas e teto de US$ {Number(cap).toFixed(2)}.</>}
               </label>
             ) : null}
-            <Button variant="primary" onClick={create} disabled={pending || (est.requiresConfirmation && !confirmed) || !(Number(cap) > 0)}>
+            <Button variant="primary" onClick={create} disabled={pending || (est.requiresConfirmation && !confirmed) || (!est.free && !(Number(cap) > 0))}>
               {pending ? "Criando…" : "Iniciar descoberta"}
             </Button>
           </div>

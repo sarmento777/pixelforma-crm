@@ -10,7 +10,7 @@ import { simulatedGenerator } from "@/lib/ai/generate";
 import { setup } from "../helpers";
 
 const rt = {
-  providerConfig: { placesKey: "", placesUses: [], placesRetention: { locationDays: 30, contentDays: 0 }, simulatedProvider: true },
+  providerConfig: { placesKey: "", placesUses: [], placesRetention: { locationDays: 30, contentDays: 0 }, simulatedProvider: true, overtureEnabled: false },
   resolver: fallbackResolver,
   aiCostPerCallUsd: 0.004,
 };

@@ -58,6 +58,12 @@ export function getEnv() {
       contentDays: Number(process.env.PLACES_RETENTION_CONTENT_DAYS || "0"),
     },
     simulatedProvider: process.env.ENABLE_SIMULATED_PROVIDER === "true" || (mode === "local" && process.env.LOCAL_SEED !== "false"),
+    // Descoberta gratuita pelo Overture Maps (dados abertos). OVERTURE_ENABLED=false desliga.
+    overture: {
+      enabled: process.env.OVERTURE_ENABLED !== "false",
+      release: /^\d{4}-\d{2}-\d{2}\.\d+$/.test(process.env.OVERTURE_RELEASE || "") ? process.env.OVERTURE_RELEASE! : undefined,
+      minConfidence: Math.min(1, Math.max(0, Number(process.env.OVERTURE_MIN_CONFIDENCE || "0.5") || 0)),
+    },
     mapsBrowserKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY || "",
     cronSecret: process.env.CRON_SECRET || "",
     limits: {

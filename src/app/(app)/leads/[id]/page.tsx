@@ -1,3 +1,4 @@
+import { providerLabel } from "@/lib/domain/provider-labels";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -56,7 +57,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     instagram: contactBlockers(lead, "instagram"),
     ligacao: contactBlockers(lead, "ligacao"),
   };
-  const reviewsProvider = providerAvailability(providerConfig()).find((p) => p.id === lead.provider);
+  const reviewsProvider = providerAvailability(providerConfig()).find((p) => p.id === lead.provider && p.id !== "overture");
   const canLoadReviews = !!lead.external_id && !!reviewsProvider;
 
   const rows: { label: string; value: React.ReactNode; field?: LeadField }[] = [
@@ -71,7 +72,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     { label: "Instagram", value: lead.instagram_url ? <a className="text-accent hover:underline" href={lead.instagram_url} target="_blank" rel="noopener noreferrer nofollow">{lead.instagram_url.replace("https://www.instagram.com/", "@").replace(/\/$/, "")}</a> : <span className="text-faint">Não informado</span>, field: "instagram" },
     { label: "Horário", value: lead.opening_hours ?? <span className="text-faint">Desconhecido</span>, field: "openingHours" },
     { label: "Situação", value: STATUS_LABEL[lead.business_status], field: "businessStatus" },
-    { label: "Origem", value: <span>{lead.provider === "google_places" ? "Google Places" : lead.provider === "simulado" ? "Provedor simulado" : lead.provider === "csv" ? "Importação CSV" : "Cadastro manual"}{lead.external_id ? <span className="text-faint"> · ID {lead.external_id}</span> : null}</span> },
+    { label: "Origem", value: <span>{lead.provider === "simulado" ? "Provedor simulado" : providerLabel(lead.provider)}{lead.external_id ? <span className="text-faint"> · ID {lead.external_id}</span> : null}</span> },
   ];
 
   return (

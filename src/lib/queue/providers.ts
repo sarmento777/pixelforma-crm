@@ -6,12 +6,15 @@ export interface ProviderConfig {
   placesUses: string[];
   placesRetention: PlacesRetentionPolicy;
   simulatedProvider: boolean;
+  overtureEnabled: boolean;
 }
 
 export interface ProviderAvailability {
-  id: "google_places" | "simulado";
+  id: "google_places" | "simulado" | "overture";
   label: string;
   simulated: boolean;
+  /** Sem custo por consulta (dados abertos): dispensa teto de orçamento. */
+  free: boolean;
   scopes: Record<Scope, { enabled: boolean; reason?: string }>;
 }
 
@@ -29,13 +32,28 @@ export function providerAvailability(cfg: ProviderConfig): ProviderAvailability[
       id: "simulado",
       label: "Simulado (dados fictícios, sem custo real)",
       simulated: true,
+      free: false,
       scopes: { cidade: { enabled: true }, estado: { enabled: true }, brasil: { enabled: true } },
+    });
+  }
+  if (cfg.overtureEnabled) {
+    out.push({
+      id: "overture",
+      label: "Overture Maps (dados abertos, gratuito)",
+      simulated: false,
+      free: true,
+      scopes: {
+        cidade: { enabled: true },
+        estado: { enabled: true },
+        brasil: { enabled: false, reason: "O Brasil inteiro é grande demais para baixar de uma vez. Busque por estado." },
+      },
     });
   }
   const g: ProviderAvailability = {
     id: "google_places",
     label: "Google Places API (New)",
     simulated: false,
+    free: false,
     scopes: { cidade: { enabled: false }, estado: { enabled: false }, brasil: { enabled: false } },
   };
   const missing = (uses: string[]) => uses.filter((u) => !cfg.placesUses.includes(u));

@@ -10,7 +10,7 @@ export type LeadField =
   | "website" | "instagram" | "openingHours" | "businessStatus" | "mapsUrl" | "reviews";
 
 export interface FieldSource {
-  source: "manual" | "csv" | "google_places" | "simulado" | "site_oficial";
+  source: "manual" | "csv" | "google_places" | "simulado" | "site_oficial" | "overture";
   checkedAt: string;
   expiresAt?: string | null;
   uses: DataUse[];
@@ -69,4 +69,5 @@ export const SOURCE_LABEL: Record<FieldSource["source"], string> = {
   google_places: "Google Places",
   simulado: "Dados simulados",
   site_oficial: "Site oficial",
+  overture: "Overture Maps (dados abertos)",
 };
