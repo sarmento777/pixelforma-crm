@@ -78,6 +78,11 @@ describe("Overture: leitura do GeoParquet", () => {
     expect(smash.website).toBe("https://smashteste.com.br");
   });
 
+  it("ignora sites de exemplo (ex.: www.yourwebsite.com)", () => {
+    expect(toOverturePlace(rec({ websites: ["http://www.yourwebsite.com/"] })).website).toBeNull();
+    expect(toOverturePlace(rec({ websites: ["http://www.yourwebsite.com/", "https://brasa.com.br"] })).website).toBe("https://brasa.com.br");
+  });
+
   it("mostra a UF sem o prefixo ISO do país", () => {
     const p = toOverturePlace(rec({ addresses: [{ freeform: "R. do Comércio, 2233", locality: "Ijuí", region: "BR-RS", country: "BR" }] }));
     expect(p.address).toBe("R. do Comércio, 2233, Ijuí, RS");

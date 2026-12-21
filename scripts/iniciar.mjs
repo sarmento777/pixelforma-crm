@@ -21,6 +21,18 @@ export function envLocalContent(secret = randomBytes(24).toString("hex")) {
   ].join("\n");
 }
 
+/**
+ * Faz o Node confiar nos certificados do sistema (Windows/macOS), como o navegador já faz.
+ * Necessário quando um antivírus (ex.: Kaspersky) inspeciona HTTPS: sem isso, chamadas à Anthropic
+ * falham com SELF_SIGNED_CERT_IN_CHAIN. Nunca desliga a verificação de certificados.
+ */
+export function nodeOptionsWithSystemCa(current = "", version = process.versions.node) {
+  const [maj, min] = version.split(".").map(Number);
+  const supported = maj > 23 || (maj === 23 && min >= 8) || (maj === 22 && min >= 15);
+  if (!supported || current.includes("--use-system-ca")) return current;
+  return `${current} --use-system-ca`.trim();
+}
+
 /** Cria o .env.local se não existir. Nunca sobrescreve um existente. */
 export function ensureEnvLocal(root = ROOT) {
   const file = path.join(root, ".env.local");
@@ -66,7 +78,8 @@ async function main() {
 
   const port = process.env.PORT || "3000";
   const url = `http://localhost:${port}`;
-  const dev = spawn(npm, ["run", "dev", "--", "-p", port], { stdio: "inherit", shell });
+  const devEnv = { ...process.env, NODE_OPTIONS: nodeOptionsWithSystemCa(process.env.NODE_OPTIONS) };
+  const dev = spawn(npm, ["run", "dev", "--", "-p", port], { stdio: "inherit", shell, env: devEnv });
   const stop = () => dev.kill();
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);

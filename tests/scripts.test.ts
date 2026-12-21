@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ensureEnvLocal, envLocalContent } from "../scripts/iniciar.mjs";
+import { ensureEnvLocal, envLocalContent, nodeOptionsWithSystemCa } from "../scripts/iniciar.mjs";
 
 describe("atalho de inicialização", () => {
   it("cria .env.local com segredo aleatório e modo de dados reais", () => {
@@ -50,5 +50,15 @@ describe("repositório público sem segredos", () => {
       if (/sk-ant-[A-Za-z0-9_-]{20,}/.test(txt)) leaks.push(`${f}: chave sk-ant-`);
     }
     expect(leaks).toEqual([]);
+  });
+});
+
+describe("certificados do sistema", () => {
+  it("adiciona --use-system-ca só em versões do Node que suportam, sem duplicar", () => {
+    expect(nodeOptionsWithSystemCa("", "24.3.0")).toBe("--use-system-ca");
+    expect(nodeOptionsWithSystemCa("--max-old-space-size=4096", "22.15.0")).toBe("--max-old-space-size=4096 --use-system-ca");
+    expect(nodeOptionsWithSystemCa("--use-system-ca", "24.0.0")).toBe("--use-system-ca");
+    expect(nodeOptionsWithSystemCa("", "22.14.0")).toBe("");
+    expect(nodeOptionsWithSystemCa("", "20.11.0")).toBe("");
   });
 });

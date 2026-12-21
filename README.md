@@ -40,6 +40,7 @@ O modo local também serve para trabalhar de verdade, com os dados guardados só
    - **Descoberta automática gratuita (Overture Maps):** em *Descoberta*, escolha “Overture Maps”, a UF e a cidade (ou o estado inteiro) e clique em *Iniciar descoberta*. Não precisa de chave nem tem custo (ver “Descoberta pelo Overture Maps”).
    - **Google Places:** exige chave e permissões (ver “Configurar Google Places”).
 5. **IA de verdade (opcional):** no `.env.local`, troque `# ANTHROPIC_API_KEY=sk-ant-...` por `ANTHROPIC_API_KEY=sua-chave` e reinicie. Sem a chave, a geração continua simulada e sinalizada na tela.
+   - Se aparecer `SELF_SIGNED_CERT_IN_CHAIN`, um antivírus (ex.: Kaspersky) está inspecionando o HTTPS. O `iniciar-crm.bat` já inicia o Node com `--use-system-ca` (Node 22.15+), para ele confiar nos mesmos certificados que o Windows e o navegador. Se continuar, atualize o Node ou adicione `api.anthropic.com` às exclusões de verificação de conexões seguras do antivírus. Nunca use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 6. **Backup:** copie a pasta `.data/real` de vez em quando. Apagá-la apaga seus leads.
 
 O `.env.local` e a pasta `.data/` estão no `.gitignore`; um teste do CI falha se algum arquivo versionado contiver um segredo de sessão preenchido ou uma chave `sk-ant-`.

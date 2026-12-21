@@ -10,7 +10,7 @@
 import { parquetMetadataAsync, parquetReadObjects, parquetSchema, type AsyncBuffer, type FileMetaData } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import type { BusinessStatus } from "@/lib/domain/score";
-import { canonicalInstagramProfile } from "@/lib/domain/urls";
+import { canonicalInstagramProfile, isPlaceholderSite } from "@/lib/domain/urls";
 
 export const OVERTURE_ATTRIBUTION = "© Overture Maps Foundation — dados sob CDLA-Permissive-2.0 / Apache-2.0";
 export const OVERTURE_LICENSE_URL = "https://docs.overturemaps.org/attribution/";
@@ -333,9 +333,10 @@ export function toOverturePlace(r: OvertureRecord): OverturePlace {
   const region = a?.region ? String(a.region).replace(/^BR-/i, "") : null;
   const address = a ? [a.freeform, a.locality, region].filter((x) => x && String(x).trim()).join(", ") || null : null;
   const pt = recordPoint(r);
-  const links = [...(r.websites ?? []), ...(r.socials ?? [])];
+  const sites = (r.websites ?? []).filter((u) => !isPlaceholderSite(u));
+  const links = [...sites, ...(r.socials ?? [])];
   const instagram = links.map((u) => canonicalInstagramProfile(u)).find((u): u is string => !!u) ?? null;
-  const website = (r.websites ?? []).find((u) => !/instagram\.com|facebook\.com|fb\.com/i.test(u)) ?? (r.websites ?? [])[0] ?? null;
+  const website = sites.find((u) => !/instagram\.com|facebook\.com|fb\.com/i.test(u)) ?? sites[0] ?? null;
   const phone = (r.phones ?? []).find((p) => p.replace(/\D/g, "").startsWith("55")) ?? (r.phones ?? [])[0] ?? null;
   const query = address ? `${name}, ${address}` : pt ? `${pt.lat},${pt.lng}` : name;
   return {
