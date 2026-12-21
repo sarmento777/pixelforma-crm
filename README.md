@@ -24,25 +24,23 @@ Para zerar: apague `.data/`.
 
 ## Usar no seu PC com leads reais
 
-O modo local também serve para trabalhar de verdade, com os dados guardados só no seu computador:
+O modo local também serve para trabalhar de verdade, com os dados guardados só no seu computador.
 
-1. Crie um arquivo `.env.local` na raiz do projeto com:
-   ```
-   LOCAL_SEED=false
-   LOCAL_DATA_DIR=.data/real
-   LOCAL_SESSION_SECRET=uma-frase-longa-qualquer
-   # Opcional: mensagens escritas pela IA de verdade (pago por uso)
-   # ANTHROPIC_API_KEY=sk-ant-...
-   ```
-   `LOCAL_SEED=false` desliga os leads fictícios e o provedor simulado. Usar uma pasta nova (`.data/real`) separa seus dados da demonstração.
-2. Rode `npm run dev` e entre com a **Conta Demo A**. Ela começa vazia.
-3. Traga os leads:
+1. Instale o [Node.js 22 LTS](https://nodejs.org).
+2. Inicie com o atalho:
+   - **Windows:** dois cliques em `scripts\iniciar-crm.bat`.
+   - **macOS/Linux:** `./scripts/iniciar-crm.sh`.
+
+   Na primeira vez, ele cria o `.env.local` com `LOCAL_SEED=false` (sem leads fictícios), `LOCAL_DATA_DIR=.data/real` e um `LOCAL_SESSION_SECRET` gerado na hora. Depois instala as dependências, inicia o app e abre http://localhost:3000. Um `.env.local` existente nunca é sobrescrito. Deixe a janela aberta enquanto usa; feche para parar.
+3. Entre com a **Conta Demo A**. Ela começa vazia.
+4. Traga os leads:
    - **Importar CSV:** preencha `exemplos/modelo-leads.csv` (Excel ou Google Sheets, salvando como CSV) e importe. As colunas já são reconhecidas.
    - **Cadastro manual:** Leads → Novo lead.
    - **Google Places:** exige chave e permissões (ver “Configurar Google Places”).
-4. **Backup:** copie a pasta `.data/real` de vez em quando. Apagá-la apaga seus leads.
+5. **IA de verdade (opcional):** no `.env.local`, troque `# ANTHROPIC_API_KEY=sk-ant-...` por `ANTHROPIC_API_KEY=sua-chave` e reinicie. Sem a chave, a geração continua simulada e sinalizada na tela.
+6. **Backup:** copie a pasta `.data/real` de vez em quando. Apagá-la apaga seus leads.
 
-Sem `ANTHROPIC_API_KEY`, a geração continua simulada e sinalizada na tela; você pode editar o texto antes de usar.
+O `.env.local` e a pasta `.data/` estão no `.gitignore`; um teste do CI falha se algum arquivo versionado contiver um segredo de sessão preenchido ou uma chave `sk-ant-`.
 
 ## Verificações
 
@@ -178,7 +176,7 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 
 ## O que foi testado
 
-`tests/` (55 testes) cobre:
+`tests/` (59 testes) cobre:
 
 - Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
 - Score: desconhecido ≠ ausência verificada; fechado permanentemente = 0 e oculto; máximo 80; exclusividades; pesos editáveis com validação; máximo 0 → 0.
