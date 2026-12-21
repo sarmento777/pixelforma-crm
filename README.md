@@ -37,8 +37,10 @@ O modo local também serve para trabalhar de verdade, com os dados guardados só
    - **Importar lista:** preencha `exemplos/modelo-leads.csv` no Excel e envie o **próprio arquivo .xlsx** em *Importar leads* (até 5 MB). Não precisa salvar como CSV. A primeira planilha é lida; fórmulas entram com o valor calculado. Também aceita CSV (vírgula ou ponto e vírgula, Excel ou Google Sheets). As colunas já são reconhecidas.
      - **Antes de digitar telefones e códigos** (ex.: código IBGE, ID externo), selecione as colunas e formate como **Texto**. Se o Excel guardar um número, zeros à esquerda se perdem (ex.: `00123` vira `123`). Números com vírgula (ex.: nota `4,6`) são lidos normalmente.
    - **Cadastro manual:** Leads → Novo lead.
+   - **Descoberta automática gratuita (Overture Maps):** em *Descoberta*, escolha “Overture Maps”, a UF e a cidade (ou o estado inteiro) e clique em *Iniciar descoberta*. Não precisa de chave nem tem custo (ver “Descoberta pelo Overture Maps”).
    - **Google Places:** exige chave e permissões (ver “Configurar Google Places”).
 5. **IA de verdade (opcional):** no `.env.local`, troque `# ANTHROPIC_API_KEY=sk-ant-...` por `ANTHROPIC_API_KEY=sua-chave` e reinicie. Sem a chave, a geração continua simulada e sinalizada na tela.
+   - Se aparecer `SELF_SIGNED_CERT_IN_CHAIN`, um antivírus (ex.: Kaspersky) está inspecionando o HTTPS. O `iniciar-crm.bat` já inicia o Node com `--use-system-ca` (Node 22.15+), para ele confiar nos mesmos certificados que o Windows e o navegador. Se continuar, atualize o Node ou adicione `api.anthropic.com` às exclusões de verificação de conexões seguras do antivírus. Nunca use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 6. **Backup:** copie a pasta `.data/real` de vez em quando. Apagá-la apaga seus leads.
 
 O `.env.local` e a pasta `.data/` estão no `.gitignore`; um teste do CI falha se algum arquivo versionado contiver um segredo de sessão preenchido ou uma chave `sk-ant-`.
@@ -107,8 +109,25 @@ tests/                    testes (tests/db usa Postgres real com RLS)
 13. **Correções manuais prevalecem.** Campos editados entram em `manual_overrides`; upserts do provedor e mesclas de CSV não os sobrescrevem.
 14. **Retenção por campo.** O `place_id` fica; localização expira em `PLACES_RETENTION_LOCATION_DAYS`; demais conteúdos só são gravados se `retencao` estiver autorizado e `PLACES_RETENTION_CONTENT_DAYS > 0`. O worker apaga campos vencidos a cada execução (correções manuais ficam). Não há TTL genérico da resposta inteira.
 15. **Exportação**: todos os resultados do filtro (até 20 mil), campos sem permissão `exportacao` saem como `[não exportável]`, e valores que começam com `= + - @` (e variantes) recebem apóstrofo (CSV injection). No XLSX os valores são gravados como texto literal.
+16. **Overture Maps como fonte gratuita de descoberta.** Dados abertos (CDLA-Permissive-2.0 / Apache-2.0) que podem ser guardados, usados no score, na IA e exportados, sem expiração (`field_sources.source = "overture"`). Não trazem nota, avaliações nem horário: esses campos ficam sem registro (desconhecidos, não “ausentes”), por isso o score desses leads tende a ser menor. Detalhes em “Descoberta pelo Overture Maps”.
 
 ---
+
+## Descoberta pelo Overture Maps (gratuita)
+
+O [Overture Maps](https://overturemaps.org) publica todo mês uma base aberta com mais de 60 milhões de lugares (nome, categoria, endereço, telefone, site e redes sociais). O CRM lê essa base direto dos arquivos públicos, sem chave e sem custo:
+
+1. O catálogo STAC (`stac.overturemaps.org`) informa a versão mais recente e o retângulo de cada arquivo GeoParquet.
+2. Do contorno oficial do município (API de malhas do IBGE) sai o retângulo da busca.
+3. Só os rodapés dos arquivos que cruzam esse retângulo são lidos (requisições `Range`); as estatísticas de `bbox` de cada grupo de linhas apontam quais grupos baixar. O CRM recusa respostas que não sejam parciais (206), para nunca baixar um arquivo inteiro.
+4. Cada lugar passa por: dentro do polígono do município, confiança ≥ `OVERTURE_MIN_CONFIDENCE` (padrão 0,5), não fechado permanentemente e compatível com o termo (categoria `burger` etc. ou, por nome, só se a categoria for de comida, para não pegar “Novo Hamburgo Imóveis”).
+5. O plano (grupos a ler) fica no checkpoint da unidade; cada grupo é gravado na mesma transação do checkpoint. A unidade devolve a vez à fila a cada ~15 s, então pausar, cancelar e retomar funcionam e nada é duplicado (`upsert` por `overture` + ID GERS).
+
+Escopos: **cidade** e **estado** (o estado pede confirmação; pode baixar algumas centenas de MB). **Brasil inteiro** fica desligado. Variáveis: `OVERTURE_ENABLED`, `OVERTURE_MIN_CONFIDENCE`, `OVERTURE_RELEASE` (fixar versão).
+
+**Atribuição e licença.** Os dados são © Overture Maps Foundation, sob CDLA-Permissive-2.0 e Apache-2.0. Ao repassar uma exportação com esses leads, inclua essa atribuição. A LGPD continua valendo: telefone de MEI costuma ser pessoal, então use “Não contatar” e a base legal adequada.
+
+**Teste rápido no seu PC (não grava nada):** `npm run overture:testar -- 4310207 hamburgueria` mostra a versão, quantos MB foram baixados e os primeiros resultados para o código IBGE informado.
 
 ## Configurar Supabase
 
@@ -178,7 +197,7 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 
 ## O que foi testado
 
-`tests/` (70 testes) cobre:
+`tests/` (94 testes) cobre:
 
 - Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
 - Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`; proteção contra "zip bomb" e planilhas grandes demais.
@@ -190,5 +209,6 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 - Contato: abrir WhatsApp não registra envio nem muda etapa; confirmação salva a versão exata; “Não contatar” bloqueia e sobrevive a reimportação e atualização do provedor.
 - Exportação CSV/XLSX segue o filtro e as permissões; neutraliza fórmulas.
 - Retenção por campo do Places; SSRF.
+- Overture: leitura de um GeoParquet fictício com o esquema do Overture (gerado por `tests/fixtures/make_overture_fixture.py`), seleção de grupos de linhas pelas estatísticas de `bbox`, polígono com buraco, filtro por termo/confiança/situação, catálogo STAC simulado, recusa de resposta não parcial; no banco: job gratuito sem chamadas pagas, reexecução sem duplicar, correção manual e “Não contatar” preservados, checkpoint e retomada, pausa, retentativa e falha definitiva, isolamento entre contas.
 
 `scripts/e2e-local.mjs` percorre a jornada inteira em Chrome real no modo local (capturas em `e2e-shots/`).

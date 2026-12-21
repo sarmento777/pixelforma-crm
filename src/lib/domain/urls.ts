@@ -26,6 +26,20 @@ export function canonicalInstagramProfile(input: string | null | undefined): str
   return `https://www.instagram.com/${user.toLowerCase()}/`;
 }
 
+/** Domínios de exemplo que aparecem como "site" em cadastros mal preenchidos. */
+const PLACEHOLDER_SITES = ["yourwebsite.com", "yoursite.com", "website.com", "example.com", "example.org", "seusite.com.br", "seusite.com", "meusite.com.br", "site.com", "site.com.br", "google.com", "none.com"];
+
+/** true quando a URL é um domínio de exemplo/genérico, e não o site do negócio. */
+export function isPlaceholderSite(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    const host = new URL(url.trim().startsWith("http") ? url.trim() : `https://${url.trim()}`).hostname.toLowerCase().replace(/^www\./, "");
+    return PLACEHOLDER_SITES.includes(host);
+  } catch {
+    return false;
+  }
+}
+
 const SOCIAL_OR_MARKETPLACE = [
   "instagram.com", "facebook.com", "fb.com", "m.facebook.com", "ifood.com.br", "linktr.ee", "linkr.bio",
   "wa.me", "whatsapp.com", "api.whatsapp.com", "tiktok.com", "aiqfome.com", "rappi.com.br", "goomer.app",

@@ -1,3 +1,4 @@
+import { providerLabel } from "@/lib/domain/provider-labels";
 import Link from "next/link";
 import { requireCtx } from "@/lib/server/session";
 import { listJobs, JOB_STATUS_LABEL } from "@/lib/server/jobs";
@@ -38,7 +39,7 @@ export default async function DiscoveryPage() {
                   <Link href={`/jobs/${j.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-sunken">
                     <Badge tone={TONE[j.status as string]}>{JOB_STATUS_LABEL[j.status as string]}</Badge>
                     <span className="font-medium">{j.kind === "descoberta" ? `“${p.term}” · ${p.regions?.join(", ")}` : `Rascunhos ${p.channel} · ${p.leads} leads quentes`}</span>
-                    <span className="text-[12px] text-muted">{j.provider === "simulado" ? "Simulado" : j.provider === "google_places" ? "Google Places" : "IA"}</span>
+                    <span className="text-[12px] text-muted">{providerLabel(String(j.provider))}</span>
                     <span className="tabular ml-auto text-[12px] text-muted">
                       {Number(j.results_unique)} resultado(s) · US$ {Number(j.spent_usd).toFixed(3)} de {Number(j.budget_cap_usd).toFixed(2)}
                     </span>

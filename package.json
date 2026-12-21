@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "overture:testar": "tsx scripts/testar-overture.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
@@ -22,6 +23,8 @@
     "clsx": "^2.1.1",
     "exceljs": "^4.4.0",
     "geist": "^1.10.0",
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5",
     "libphonenumber-js": "^1.13.19",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
@@ -44,6 +47,7 @@
     "eslint-config-next": "16.5.3",
     "playwright-core": "^1.66.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
