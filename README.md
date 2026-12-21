@@ -197,7 +197,7 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 
 ## O que foi testado
 
-`tests/` (92 testes) cobre:
+`tests/` (94 testes) cobre:
 
 - Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
 - Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`; proteção contra "zip bomb" e planilhas grandes demais.
