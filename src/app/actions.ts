@@ -149,14 +149,28 @@ export async function removeEvidenceAction(leadId: string, evidenceId: string) {
 
 // ---------------- Importação ----------------
 
-export async function previewCsvAction(text: string) {
-  await requireCtx();
-  return run(async () => imports.previewCsv(text));
+/** Lê o arquivo enviado em FormData (campo "arquivo"), com o limite de tamanho do servidor. */
+async function readUpload(formData: FormData): Promise<{ name: string; bytes: Uint8Array }> {
+  const file = formData.get("arquivo");
+  if (!(file instanceof File)) throw new AppError("Selecione um arquivo .csv ou .xlsx.", "invalid");
+  if (file.size > imports.MAX_CSV_BYTES) throw new AppError("Arquivo maior que 5 MB.", "invalid");
+  return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
 }
 
-export async function createImportAction(filename: string, text: string, mapping: unknown) {
+export async function previewImportAction(formData: FormData) {
+  await requireCtx();
+  return run(async () => {
+    const { name, bytes } = await readUpload(formData);
+    return imports.previewImportFile(name, bytes);
+  });
+}
+
+export async function createImportAction(formData: FormData, mapping: unknown) {
   const ctx = await requireCtx();
-  return run(() => imports.createImport(ctx, filename, text, mapping));
+  return run(async () => {
+    const { name, bytes } = await readUpload(formData);
+    return imports.createImportFile(ctx, name, bytes, mapping);
+  });
 }
 
 export async function resolveDuplicateAction(importId: string, row: number, action: "mesclar" | "nova_unidade" | "ignorar") {

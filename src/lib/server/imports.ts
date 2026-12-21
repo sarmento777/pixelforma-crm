@@ -2,13 +2,14 @@ import { z } from "zod";
 import { pgArray, type Queryable } from "@/lib/db/types";
 import {
   chainKey, findDuplicate, IMPORT_FIELDS, normalizeRow, parseCsv, suggestMapping,
-  type ExistingLeadKey, type Mapping, type NormalizedRow,
+  type ExistingLeadKey, type Mapping, type NormalizedRow, type ParsedCsv,
 } from "@/lib/domain/csv-import";
 import { ownDataSource, type FieldSources } from "@/lib/domain/provenance";
 import { AppError, asUser, type Ctx } from "./context";
 import { recalcLead, normalizeLead } from "./leads";
+import { MAX_IMPORT_BYTES, parseImportFile } from "./import-file";
 
-export const MAX_CSV_BYTES = 5 * 1024 * 1024;
+export const MAX_CSV_BYTES = MAX_IMPORT_BYTES;
 export const MAX_CSV_ROWS = 20000;
 
 const mappingSchema = z
@@ -16,19 +17,35 @@ const mappingSchema = z
   .refine((m) => Object.keys(m).every((k) => k in IMPORT_FIELDS), "Campo de destino desconhecido")
   .transform((m) => Object.fromEntries(Object.entries(m).filter(([, v]) => v)));
 
-export function previewCsv(text: string) {
-  if (text.length > MAX_CSV_BYTES) throw new AppError("Arquivo maior que 5 MB.", "invalid");
-  const parsed = parseCsv(text);
-  if (!parsed.headers.length) throw new AppError("Não encontrei cabeçalho no CSV.", "invalid");
+function previewParsed(parsed: ParsedCsv) {
+  if (!parsed.headers.length) throw new AppError("Não encontrei cabeçalho no arquivo.", "invalid");
   return { headers: parsed.headers, sample: parsed.rows.slice(0, 8), total: parsed.rows.length, mapping: suggestMapping(parsed.headers), errors: parsed.errors };
 }
 
+export function previewCsv(text: string) {
+  if (text.length > MAX_CSV_BYTES) throw new AppError("Arquivo maior que 5 MB.", "invalid");
+  return previewParsed(parseCsv(text));
+}
+
+/** Prévia de CSV ou XLSX enviado (a conversão acontece no servidor). */
+export async function previewImportFile(filename: string, bytes: Uint8Array) {
+  return previewParsed(await parseImportFile(filename, bytes));
+}
+
 export async function createImport(ctx: Ctx, filename: string, text: string, mappingIn: unknown) {
+  return createImportFromParsed(ctx, filename, parseCsv(text), mappingIn);
+}
+
+/** Criação a partir de CSV ou XLSX enviado (a conversão acontece no servidor). */
+export async function createImportFile(ctx: Ctx, filename: string, bytes: Uint8Array, mappingIn: unknown) {
+  return createImportFromParsed(ctx, filename, await parseImportFile(filename, bytes), mappingIn);
+}
+
+async function createImportFromParsed(ctx: Ctx, filename: string, parsed: ParsedCsv, mappingIn: unknown) {
   const m = mappingSchema.safeParse(mappingIn);
   if (!m.success) throw new AppError("Mapeamento inválido", "invalid");
   const mapping = m.data as Mapping;
   if (!mapping.name) throw new AppError("Mapeie a coluna de Nome.", "invalid");
-  const parsed = parseCsv(text);
   if (parsed.rows.length > MAX_CSV_ROWS) throw new AppError(`Máximo de ${MAX_CSV_ROWS} linhas por importação.`, "invalid");
   for (const col of Object.values(mapping)) if (col && !parsed.headers.includes(col)) throw new AppError(`Coluna não encontrada: ${col}`, "invalid");
 

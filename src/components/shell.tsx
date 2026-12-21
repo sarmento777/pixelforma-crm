@@ -12,7 +12,7 @@ const NAV = [
   { href: "/leads", label: "Leads", icon: Table2 },
   { href: "/pipeline", label: "Pipeline", icon: Columns3 },
   { href: "/descoberta", label: "Descoberta", icon: Radar },
-  { href: "/importar", label: "Importar CSV", icon: FileUp },
+  { href: "/importar", label: "Importar leads", icon: FileUp },
   { href: "/configuracoes", label: "Configurações", icon: Settings },
 ];
 

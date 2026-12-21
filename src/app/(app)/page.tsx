@@ -21,7 +21,7 @@ export default async function Dashboard() {
         description="Visão geral das oportunidades e próximos follow-ups."
         actions={
           <>
-            <Button asChild variant="secondary"><Link href="/importar">Importar CSV</Link></Button>
+            <Button asChild variant="secondary"><Link href="/importar">Importar leads</Link></Button>
             <Button asChild variant="primary"><Link href="/descoberta">Descobrir leads</Link></Button>
           </>
         }
