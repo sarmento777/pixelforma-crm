@@ -1,4 +1,5 @@
 import "server-only";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { getEnv } from "@/lib/env";
 import { cutoffDate, type CnpjRecord } from "@/lib/cnpj/parse";
@@ -7,10 +8,27 @@ import { sourcesFromEnv } from "@/lib/cnpj/receita";
 import { diskUsage, indexPath, maybeAutoUpdate, readMeta, readStatus, syncCnpj, type StoreConfig } from "@/lib/cnpj/store";
 import type { CnpjDeps, CnpjSearchPayload } from "@/lib/queue/worker";
 
+const DEFAULT_DIR = ".data/cnpj";
+/** Arquivo local (fora do Git) para escolher a pasta da base, ex.: {"pasta": "D:\\PixelForma\\cnpj"}. */
+const LOCAL_CONFIG = ".data/cnpj-config.json";
+
+/** Pasta da base: CNPJ_DATA_DIR > .data/cnpj-config.json > .data/cnpj. */
+export function cnpjDir(): string {
+  const env = getEnv();
+  if (env.cnpj.dir) return path.resolve(env.cnpj.dir);
+  try {
+    const cfg = JSON.parse(readFileSync(path.resolve(LOCAL_CONFIG), "utf8")) as { pasta?: string };
+    if (cfg.pasta && cfg.pasta.trim()) return path.resolve(cfg.pasta.trim());
+  } catch {
+    // sem arquivo de configuração
+  }
+  return path.resolve(DEFAULT_DIR);
+}
+
 export function cnpjConfig(): StoreConfig {
   const env = getEnv();
   return {
-    dir: path.resolve(env.cnpj.dir),
+    dir: cnpjDir(),
     windowDays: env.cnpj.windowDays,
     sources: sourcesFromEnv({ url: env.cnpj.webdavUrl, token: env.cnpj.shareToken }),
   };
@@ -63,6 +81,7 @@ export interface CnpjOverview {
   meta: ReturnType<typeof readMeta>;
   status: ReturnType<typeof readStatus>;
   diskBytes: number;
+  dir: string;
   windowDays: number;
   autoUpdate: boolean;
 }
@@ -75,6 +94,7 @@ export function cnpjOverview(): CnpjOverview {
     meta: readMeta(cfg.dir),
     status: readStatus(cfg.dir),
     diskBytes: env.cnpj.enabled ? diskUsage(cfg.dir) : 0,
+    dir: cfg.dir,
     windowDays: cfg.windowDays,
     autoUpdate: env.cnpj.autoUpdate,
   };
@@ -83,6 +103,9 @@ export function cnpjOverview(): CnpjOverview {
 /** Inicia (ou continua) a atualização em segundo plano. */
 export function startCnpjSync(force = false) {
   if (!cnpjEnabled()) throw new Error("Base do CNPJ desligada (CNPJ_ENABLED).");
+  // Se a base mudou de pasta, libera o espaço da pasta padrão antiga (só arquivos do próprio CRM).
+  const def = path.resolve(DEFAULT_DIR);
+  if (cnpjDir() !== def && existsSync(def)) rmSync(def, { recursive: true, force: true });
   syncCnpj(cnpjConfig(), { force }).catch((e) => console.error(`[cnpj] atualização falhou: ${(e as Error).message.slice(0, 200)}`));
 }
 

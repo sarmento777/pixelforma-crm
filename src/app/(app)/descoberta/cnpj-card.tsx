@@ -13,6 +13,7 @@ interface Overview {
     error?: string; latestMonth?: string; latestBytes?: number; updatedAt: string;
   };
   diskBytes: number;
+  dir: string;
   windowDays: number;
   autoUpdate: boolean;
   auto?: string;
@@ -143,6 +144,7 @@ export function CnpjBaseCard() {
             )}
           </div>
         ) : null}
+        {data ? <p className="break-all text-muted">Pasta: {data.dir}</p> : null}
         {data?.autoUpdate && meta ? (
           <p className="text-muted">Atualização automática ligada: quando sair um mês novo, o CRM baixa, troca o índice e apaga a base antiga.</p>
         ) : null}

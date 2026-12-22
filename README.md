@@ -141,6 +141,8 @@ A Receita Federal publica todo mês os dados abertos do CNPJ (todas as empresas 
 3. monta um **índice local** (`.data/cnpj/indice-AAAA-MM.ndjson.gz`) só com estabelecimentos **ativos** abertos nos últimos `CNPJ_JANELA_DIAS` dias (padrão 180), com nome (fantasia ou razão social **sem o CPF** do MEI), CNAE principal e secundários, endereço, município (relacionado ao código IBGE pelo nome), telefones e e-mail;
 4. **apaga os .zip** baixados e qualquer índice ou download de meses anteriores. Fica só o índice do mês atual (algumas centenas de MB).
 
+**Outro disco.** Para guardar a base em outro disco (ex.: `D:`), crie `.data/cnpj-config.json` com `{"pasta": "D:\\PixelForma\\cnpj"}` ou use `CNPJ_DATA_DIR`. Ao começar a baixar na pasta nova, o CRM apaga a pasta padrão antiga (`.data/cnpj`). A pasta em uso aparece no quadro “Base do CNPJ”.
+
 Depois disso, toda vez que a aba Descoberta abre, o CRM confere (no máximo a cada 6 h) se a Receita publicou um mês novo; se sim, baixa, troca o índice e apaga o antigo sozinho (`CNPJ_AUTO_ATUALIZAR=false` desliga). Também dá para rodar pelo terminal: `npm run cnpj:atualizar`.
 
 **Busca.** Provedor “Receita Federal — novas empresas”: grupo de atividade (lanchonetes e hamburguerias, restaurantes e pizzarias, delivery, bares, padarias, salões) ou códigos CNAE livres, “abertas nos últimos 30/60/90/180/365 dias”, cidade, estado ou **Brasil inteiro**, opção de incluir atividade secundária e um máximo de leads (os mais recentes primeiro). A revisão mostra quantas empresas casam antes de importar. A importação usa a mesma fila (checkpoint a cada 100, retomada, pausa) e o `upsert` por `cnpj` + CNPJ, então repetir não duplica; “Não contatar” e correções manuais valem como sempre.

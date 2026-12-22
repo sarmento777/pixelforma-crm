@@ -67,7 +67,7 @@ export function getEnv() {
     // Novas empresas pelo CNPJ aberto da Receita: só no modo local (base de alguns GB no computador).
     cnpj: {
       enabled: process.env.CNPJ_ENABLED ? process.env.CNPJ_ENABLED === "true" : mode === "local",
-      dir: process.env.CNPJ_DATA_DIR || ".data/cnpj",
+      dir: process.env.CNPJ_DATA_DIR || "",
       windowDays: Math.min(730, Math.max(30, Number(process.env.CNPJ_JANELA_DIAS || "180") || 180)),
       autoUpdate: process.env.CNPJ_AUTO_ATUALIZAR !== "false",
       webdavUrl: process.env.CNPJ_WEBDAV_URL || "",
