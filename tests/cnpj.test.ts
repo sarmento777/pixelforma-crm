@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   cutoffDate, displayName, formatCnpj, matchRecord, parseCnaeList, parseEstabelecimento, splitCsvLine, stripCpf, titleCase, type CnpjRecord,
 } from "@/lib/cnpj/parse";
-import { buildIndex, searchIndex } from "@/lib/cnpj/index-file";
+import { buildIndex, quickField, searchIndex } from "@/lib/cnpj/index-file";
 import { downloadFile, latestListing, parsePropfind, type Listing } from "@/lib/cnpj/receita";
 import { maybeAutoUpdate, readMeta, readStatus, syncCnpj } from "@/lib/cnpj/store";
 
@@ -35,6 +35,14 @@ describe("CNPJ: leitura das linhas da Receita", () => {
     const baixada = [...line];
     baixada[5] = "08";
     expect(parseEstabelecimento(baixada, { since: "20260101" })).toBeNull();
+  });
+
+  it("pré-filtro lê um campo sem dividir a linha", () => {
+    const line = '"11111111";"0001";"00";"1";"A;B";"02";"20260101";"00";"";"";"20261120";"5611203"';
+    expect(quickField(line, 0)).toBe("11111111");
+    expect(quickField(line, 5)).toBe("02");
+    expect(quickField(line, 10)).toBe("20261120");
+    expect(quickField(line, 40)).toBeNull();
   });
 
   it("filtra por CNAE, secundária, UF, cidade e data", () => {

@@ -135,7 +135,7 @@ Escopos: **cidade** e **estado** (o estado pede confirmação; pode baixar algum
 
 A Receita Federal publica todo mês os dados abertos do CNPJ (todas as empresas do Brasil). O CRM usa isso para achar **empresas abertas recentemente**, que em geral ainda não têm site.
 
-**Atualização e limpeza automáticas.** Na primeira vez, o usuário clica em *Baixar base do CNPJ* (são alguns GB: `Estabelecimentos*.zip`, `Empresas*.zip` e `Municipios.zip`). O CRM:
+**Atualização e limpeza automáticas.** Na primeira vez, o usuário clica em *Baixar base do CNPJ* (cerca de 7 GB em dezembro de 2026: `Estabelecimentos*.zip`, `Empresas*.zip` e `Municipios.zip`). O CRM:
 1. descobre o mês mais recente no compartilhamento WebDAV público da Receita (`arquivos.receitafederal.gov.br`; endereço e token configuráveis em `CNPJ_WEBDAV_URL` e `CNPJ_SHARE_TOKEN`, porque a Receita já mudou isso em 2026);
 2. baixa os arquivos com retomada (`Range`): se o programa fechar, continua de onde parou;
 3. monta um **índice local** (`.data/cnpj/indice-AAAA-MM.ndjson.gz`) só com estabelecimentos **ativos** abertos nos últimos `CNPJ_JANELA_DIAS` dias (padrão 180), com nome (fantasia ou razão social **sem o CPF** do MEI), CNAE principal e secundários, endereço, município (relacionado ao código IBGE pelo nome), telefones e e-mail;
@@ -217,7 +217,7 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 
 ## O que foi testado
 
-`tests/` (109 testes) cobre:
+`tests/` (110 testes) cobre:
 
 - Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
 - Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`; proteção contra "zip bomb" e planilhas grandes demais.

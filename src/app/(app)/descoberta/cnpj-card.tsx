@@ -105,7 +105,7 @@ export function CnpjBaseCard() {
           </div>
         ) : !busy ? (
           <p>
-            Ainda não baixada. O download tem cerca de {st?.latestBytes ? mb(st.latestBytes) : "3 a 5 GB"} (vários arquivos da Receita, pode levar de 15 a 60 minutos). Depois de montar o índice, o CRM apaga os arquivos baixados e fica só com o índice, de algumas centenas de MB.
+            Ainda não baixada. O download tem cerca de {st?.latestBytes ? mb(st.latestBytes) : "7 GB"} (vários arquivos da Receita; com internet de 30 Mbps leva por volta de 30 minutos, mais alguns minutos para montar o índice). Deixe esse espaço livre no disco. Depois de montar o índice, o CRM apaga os arquivos baixados e fica só com o índice, de algumas centenas de MB.
           </p>
         ) : null}
 

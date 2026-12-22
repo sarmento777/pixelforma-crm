@@ -37,6 +37,21 @@ export async function* lines(stream: Readable, encoding: "latin1" | "utf-8" = "l
   if (rest) yield rest;
 }
 
+/**
+ * Lê o n-ésimo campo sem dividir a linha inteira (os campos vêm sempre entre aspas e separados por ";").
+ * Serve só de pré-filtro barato: a linha aceita passa depois pela leitura completa.
+ */
+export function quickField(line: string, n: number): string | null {
+  let pos = 1;
+  for (let k = 0; k < n; k++) {
+    const j = line.indexOf('";"', pos);
+    if (j < 0) return null;
+    pos = j + 3;
+  }
+  const end = line.indexOf('"', pos);
+  return end < 0 ? null : line.slice(pos, end);
+}
+
 async function write(out: Writable, s: string) {
   if (!out.write(s)) await once(out, "drain");
 }
@@ -83,6 +98,13 @@ export async function buildIndex(input: BuildInput): Promise<BuildResult> {
   for (const [k, zip] of input.estabelecimentos.entries()) {
     input.onProgress?.(`Lendo estabelecimentos (${k + 1}/${input.estabelecimentos.length})`);
     for await (const line of lines(await openZipEntry(zip))) {
+      // ~55% das linhas são de empresas baixadas/inaptas e a maioria é antiga: descarta sem dividir a linha.
+      if (line.charCodeAt(0) === 34) {
+        const sit = quickField(line, 5);
+        if (sit !== null && sit !== "02") continue;
+        const ini = quickField(line, 10);
+        if (ini !== null && /^\d{8}$/.test(ini) && ini < input.since) continue;
+      }
       const r = parseEstabelecimento(splitCsvLine(line), { since: input.since });
       if (!r) continue;
       if (!r.fantasia) needName.add(r.c.slice(0, 8));
