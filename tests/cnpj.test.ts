@@ -184,3 +184,16 @@ describe("CNPJ: pasta da base", () => {
     expect(() => checkWritable(path.join(dir, "nova", "pasta"))).not.toThrow();
   });
 });
+
+describe("CNPJ: falha ao gravar o status", () => {
+  it("não trava as próximas tentativas", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "cnpj-trava-"));
+    const blocked = path.join(dir, "arquivo");
+    writeFileSync(blocked, "x");
+    const fake = fakeReceita("2026-12");
+    const bad = { dir: path.join(blocked, "base"), windowDays: 180, sources: fake.sources, fetchImpl: fake.fetchImpl, ibge: async () => IBGE_TEST };
+    await expect(syncCnpj(bad)).rejects.toThrow();
+    const good = { ...bad, dir: path.join(dir, "ok") };
+    await expect(syncCnpj(good)).resolves.toMatchObject({ month: "2026-12" });
+  });
+});

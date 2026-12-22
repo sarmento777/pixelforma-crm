@@ -144,9 +144,11 @@ export function syncCnpj(cfg: StoreConfig, opts: { force?: boolean } = {}): Prom
   if (running) return running;
   if (isBusy(cfg.dir) && readStatus(cfg.dir).pid !== process.pid) return Promise.resolve(readMeta(cfg.dir));
   running = (async () => {
-    const started = new Date().toISOString();
-    writeStatus(cfg.dir, { phase: "verificando", message: "Consultando a Receita Federal", startedAt: started, error: undefined });
+    // Cede a vez antes de qualquer trabalho: assim o "finally" abaixo sempre roda depois da atribuição
+    // de `running` (senão um erro síncrono deixaria a promessa rejeitada presa e travaria as próximas tentativas).
+    await Promise.resolve();
     try {
+      writeStatus(cfg.dir, { phase: "verificando", message: "Consultando a Receita Federal", startedAt: new Date().toISOString(), error: undefined });
       const listing = await checkLatest(cfg);
       const current = readMeta(cfg.dir);
       if (current && current.month === listing.month && current.windowDays === cfg.windowDays && !opts.force) {
@@ -198,7 +200,11 @@ export function syncCnpj(cfg: StoreConfig, opts: { force?: boolean } = {}): Prom
       writeStatus(cfg.dir, { phase: "concluido", month: listing.month, message: `Base de ${listing.month} pronta: ${res.records.toLocaleString("pt-BR")} empresas.` });
       return meta;
     } catch (e) {
-      writeStatus(cfg.dir, { phase: "erro", error: (e as Error).message.slice(0, 300), message: "A atualização falhou. Os arquivos já baixados são aproveitados na próxima tentativa." });
+      try {
+        writeStatus(cfg.dir, { phase: "erro", error: (e as Error).message.slice(0, 300), message: "A atualização falhou. Os arquivos já baixados são aproveitados na próxima tentativa." });
+      } catch {
+        // pasta sem permissão de gravação: o erro original segue para quem chamou
+      }
       throw e;
     } finally {
       running = null;
