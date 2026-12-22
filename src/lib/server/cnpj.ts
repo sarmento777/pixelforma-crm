@@ -1,11 +1,11 @@
 import "server-only";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { getEnv } from "@/lib/env";
 import { cutoffDate, type CnpjRecord } from "@/lib/cnpj/parse";
 import { searchIndex } from "@/lib/cnpj/index-file";
 import { sourcesFromEnv } from "@/lib/cnpj/receita";
-import { diskUsage, indexPath, maybeAutoUpdate, readMeta, readStatus, syncCnpj, type StoreConfig } from "@/lib/cnpj/store";
+import { diskUsage, indexPath, isBusy, maybeAutoUpdate, readMeta, readStatus, syncCnpj, type StoreConfig } from "@/lib/cnpj/store";
 import type { CnpjDeps, CnpjSearchPayload } from "@/lib/queue/worker";
 
 const DEFAULT_DIR = ".data/cnpj";
@@ -23,6 +23,35 @@ export function cnpjDir(): string {
     // sem arquivo de configuração
   }
   return path.resolve(DEFAULT_DIR);
+}
+
+/** Garante que a pasta existe e aceita gravação; erro em português com a causa provável. */
+export function checkWritable(dir: string) {
+  try {
+    mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, `.teste-${process.pid}`);
+    writeFileSync(probe, "ok");
+    unlinkSync(probe);
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "EPERM" || code === "EACCES") {
+      throw new Error(`O Windows não deixou o CRM criar ou gravar em ${dir} (sem permissão). Escolha uma pasta dentro de outra que você já usa nesse disco, ou outro disco.`);
+    }
+    if (code === "ENOENT") throw new Error(`O disco ou caminho de ${dir} não existe.`);
+    throw new Error(`Não foi possível usar ${dir}: ${(e as Error).message}`);
+  }
+}
+
+/** Troca a pasta da base (grava .data/cnpj-config.json). Só aceita caminho absoluto e gravável. */
+export function setCnpjDir(pasta: string) {
+  const p = pasta.trim();
+  if (!p || !path.isAbsolute(p)) throw new Error("Informe um caminho completo, ex.: D:\\PixelForma\\cnpj");
+  if (getEnv().cnpj.dir) throw new Error("A pasta está fixada por CNPJ_DATA_DIR no .env.local.");
+  if (isBusy(cnpjDir())) throw new Error("Espere a atualização em andamento terminar para trocar de pasta.");
+  const dir = path.resolve(p);
+  checkWritable(dir);
+  mkdirSync(path.dirname(path.resolve(LOCAL_CONFIG)), { recursive: true });
+  writeFileSync(path.resolve(LOCAL_CONFIG), JSON.stringify({ pasta: dir }, null, 2));
 }
 
 export function cnpjConfig(): StoreConfig {
@@ -103,6 +132,7 @@ export function cnpjOverview(): CnpjOverview {
 /** Inicia (ou continua) a atualização em segundo plano. */
 export function startCnpjSync(force = false) {
   if (!cnpjEnabled()) throw new Error("Base do CNPJ desligada (CNPJ_ENABLED).");
+  checkWritable(cnpjDir());
   // Se a base mudou de pasta, libera o espaço da pasta padrão antiga (só arquivos do próprio CRM).
   const def = path.resolve(DEFAULT_DIR);
   if (cnpjDir() !== def && existsSync(def)) rmSync(def, { recursive: true, force: true });

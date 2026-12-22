@@ -172,3 +172,15 @@ describe("CNPJ: atualização e limpeza automática", () => {
     expect(fake.calls).toEqual([]);
   });
 });
+
+describe("CNPJ: pasta da base", () => {
+  it("recusa caminho relativo e pasta onde não dá para gravar", async () => {
+    const { checkWritable, setCnpjDir } = await import("@/lib/server/cnpj");
+    expect(() => setCnpjDir("relativo/cnpj")).toThrow(/caminho completo/);
+    const dir = mkdtempSync(path.join(tmpdir(), "cnpj-w-"));
+    const file = path.join(dir, "arquivo");
+    writeFileSync(file, "x");
+    expect(() => checkWritable(path.join(file, "dentro"))).toThrow(/Não foi possível usar|não existe|sem permissão/);
+    expect(() => checkWritable(path.join(dir, "nova", "pasta"))).not.toThrow();
+  });
+});

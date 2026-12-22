@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ctxOrNull } from "@/lib/server/session";
-import { cnpjAutoUpdate, cnpjOverview, startCnpjSync } from "@/lib/server/cnpj";
+import { cnpjAutoUpdate, cnpjOverview, setCnpjDir, startCnpjSync } from "@/lib/server/cnpj";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +14,10 @@ export async function GET() {
 /** Baixa a base pela primeira vez ou força a atualização. */
 export async function POST(req: NextRequest) {
   if (!(await ctxOrNull())) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
-  const body = (await req.json().catch(() => ({}))) as { force?: boolean };
+  const body = (await req.json().catch(() => ({}))) as { force?: boolean; pasta?: string };
   try {
-    startCnpjSync(!!body.force);
+    if (typeof body.pasta === "string") setCnpjDir(body.pasta);
+    else startCnpjSync(!!body.force);
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 400 });
   }

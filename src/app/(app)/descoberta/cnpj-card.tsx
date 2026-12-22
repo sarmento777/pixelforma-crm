@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Button, Card, CardHeader, Notice } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Input, Label, Notice } from "@/components/ui";
 
 interface Overview {
   enabled: boolean;
@@ -28,6 +28,8 @@ export function CnpjBaseCard() {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pasta, setPasta] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const wasBusy = useRef(false);
 
   const load = useCallback(async () => {
@@ -59,6 +61,25 @@ export function CnpjBaseCard() {
       clearTimeout(timer);
     };
   }, [load]);
+
+  async function saveDir() {
+    if (pasta === null) return;
+    setStarting(true);
+    setSavedMsg(null);
+    try {
+      const r = await fetch("/api/cnpj", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pasta }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error ?? "Erro");
+      setError(null);
+      setPasta(null);
+      setSavedMsg("Pasta salva. Agora clique em Baixar base do CNPJ.");
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setStarting(false);
+    }
+  }
 
   async function start(force: boolean) {
     setStarting(true);
@@ -144,7 +165,17 @@ export function CnpjBaseCard() {
             )}
           </div>
         ) : null}
-        {data ? <p className="break-all text-muted">Pasta: {data.dir}</p> : null}
+        {data && !busy ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="cnpj-pasta">Pasta da base</Label>
+            <div className="flex flex-wrap gap-2">
+              <Input id="cnpj-pasta" className="min-w-0 flex-1" value={pasta ?? data.dir} onChange={(e) => setPasta(e.target.value)} placeholder="D:\PixelForma\cnpj" />
+              <Button disabled={starting || pasta === null || pasta === data.dir} onClick={saveDir}>Salvar pasta</Button>
+            </div>
+            <p className="text-muted">Use um disco com uns 7 GB livres. O CRM testa se consegue gravar antes de salvar.</p>
+            {savedMsg ? <p className="text-ok">{savedMsg}</p> : null}
+          </div>
+        ) : data ? <p className="break-all text-muted">Pasta: {data.dir}</p> : null}
         {data?.autoUpdate && meta ? (
           <p className="text-muted">Atualização automática ligada: quando sair um mês novo, o CRM baixa, troca o índice e apaga a base antiga.</p>
         ) : null}
