@@ -6,10 +6,11 @@ import { makeProvider, type ProviderConfig } from "@/lib/queue/providers";
 import { municipioArea, stacSource, type AreaPolygon, type OvertureSource } from "@/lib/providers/overture";
 import { runWorker, type OvertureDeps, type WorkerDeps } from "@/lib/queue/worker";
 import type { JobRuntime } from "./jobs";
+import { cnpjDeps, cnpjEnabled, cnpjPreview, cnpjReady } from "./cnpj";
 
 export function providerConfig(): ProviderConfig {
   const env = getEnv();
-  return { placesKey: env.placesKey, placesUses: env.placesUses, placesRetention: env.placesRetention, simulatedProvider: env.simulatedProvider, overtureEnabled: env.overture.enabled };
+  return { placesKey: env.placesKey, placesUses: env.placesUses, placesRetention: env.placesRetention, simulatedProvider: env.simulatedProvider, overtureEnabled: env.overture.enabled, cnpj: { enabled: cnpjEnabled(), ready: cnpjReady() } };
 }
 
 /** Resolver do IBGE com reserva offline; o provedor simulado usa zonas fictícias para subdividir. */
@@ -22,7 +23,7 @@ const resolver: RegionResolver = {
 };
 
 export function jobRuntime(): JobRuntime {
-  return { providerConfig: providerConfig(), resolver, aiCostPerCallUsd: getEnv().aiCostPerCallUsd };
+  return { providerConfig: providerConfig(), resolver, aiCostPerCallUsd: getEnv().aiCostPerCallUsd, cnpjPreview };
 }
 
 let overtureSource: { release: string | undefined; source: OvertureSource } | null = null;
@@ -63,6 +64,7 @@ export async function workerDeps(): Promise<WorkerDeps> {
     placesUses: env.placesUses,
     placesRetention: env.placesRetention,
     overture: overtureDeps(),
+    cnpj: cnpjDeps(),
   };
 }
 

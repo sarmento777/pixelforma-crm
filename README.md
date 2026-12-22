@@ -38,6 +38,7 @@ O modo local também serve para trabalhar de verdade, com os dados guardados só
      - **Antes de digitar telefones e códigos** (ex.: código IBGE, ID externo), selecione as colunas e formate como **Texto**. Se o Excel guardar um número, zeros à esquerda se perdem (ex.: `00123` vira `123`). Números com vírgula (ex.: nota `4,6`) são lidos normalmente.
    - **Cadastro manual:** Leads → Novo lead.
    - **Descoberta automática gratuita (Overture Maps):** em *Descoberta*, escolha “Overture Maps”, a UF e a cidade (ou o estado inteiro) e clique em *Iniciar descoberta*. Não precisa de chave nem tem custo (ver “Descoberta pelo Overture Maps”).
+   - **Empresas recém-abertas no Brasil inteiro (CNPJ da Receita):** em *Descoberta*, quadro “Base do CNPJ”, clique em *Baixar base do CNPJ* (uma vez). Depois escolha o provedor “Receita Federal — novas empresas”, a atividade (CNAE), o período e a região (ver “Novas empresas pelo CNPJ”).
    - **Google Places:** exige chave e permissões (ver “Configurar Google Places”).
 5. **IA de verdade (opcional):** no `.env.local`, troque `# ANTHROPIC_API_KEY=sk-ant-...` por `ANTHROPIC_API_KEY=sua-chave` e reinicie. Sem a chave, a geração continua simulada e sinalizada na tela.
    - Se aparecer `SELF_SIGNED_CERT_IN_CHAIN`, um antivírus (ex.: Kaspersky) está inspecionando o HTTPS. O `iniciar-crm.bat` já inicia o Node com `--use-system-ca` (Node 22.15+), para ele confiar nos mesmos certificados que o Windows e o navegador. Se continuar, atualize o Node ou adicione `api.anthropic.com` às exclusões de verificação de conexões seguras do antivírus. Nunca use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
@@ -99,7 +100,7 @@ tests/                    testes (tests/db usa Postgres real com RLS)
 3. **Cron e plano da Vercel.** No **Hobby**, cron roda no máximo 1×/dia (expressões mais frequentes falham no deploy), por isso o `vercel.json` vem com `17 6 * * *`. No **Pro**, troque para `*/2 * * * *` para jobs longos (estado/Brasil) avançarem sem aba aberta. Alternativas no Hobby: Vercel Schedules (verifique a frequência disponível no seu plano) ou um agendador externo chamando `/api/queue/run` com o header `Authorization: Bearer $CRON_SECRET`.
 4. **Orçamento atômico.** Antes de cada requisição paga: `update jobs set reserved_usd = reserved_usd + custo where reserved_usd + custo <= budget_cap_usd` — e uma `CHECK` no banco impede reservar acima do teto mesmo com escrita direta. Ao não conseguir reservar, o job **pausa** e pede confirmação para ampliar o teto. Reservas não são devolvidas (conservador).
 5. **Chamadas de resultado incerto.** Cada chamada externa é gravada como `pendente` **antes** de sair. Falha de rede ou processo interrompido → `incerto` e **contada no gasto** (pode ter sido cobrada). A estimativa inclui folga para retentativas.
-6. **Text Search Enterprise em vez de Pro + Place Details por lead.** Telefone, site, nota e nº de avaliações exigem SKU Enterprise. Uma página do Text Search Enterprise (até 20 lugares) custa US$ 0,035 → ~US$ 0,00175/lead; Place Details por lead custaria ≥ US$ 0,017. Avaliações (Atmosphere) ficam **sob demanda** na ficha. Preços em `src/lib/domain/pricing.ts`, tabela consultada em **2026-12-21** (o SKU de Place Details Enterprise + Atmosphere está marcado como *não verificado*).
+6. **Text Search Enterprise em vez de Pro + Place Details por lead.** Telefone, site, nota e nº de avaliações exigem SKU Enterprise. Uma página do Text Search Enterprise (até 20 lugares) custa US$ 0,035 → ~US$ 0,00175/lead; Place Details por lead custaria ≥ US$ 0,018. Avaliações (Atmosphere) ficam **sob demanda** na ficha. Preços em `src/lib/domain/pricing.ts`, tabela consultada em **2026-12-21** (o SKU de Place Details Enterprise + Atmosphere está marcado como *não verificado*).
 7. **Cota gratuita é hipótese explícita** e não é descontada da estimativa.
 8. **Limite de 60 resultados** por consulta é tratado como sinal de cobertura parcial: a unidade fica como “limite” e é subdividida por subdistritos/distritos do IBGE quando existirem (senão, marcada como parcial).
 9. **IA no servidor, com fatos identificados.** Cada fato recebe um ID (`fato:nota`, `ev:2`); a saída precisa citar IDs existentes. Validação no backend: formato (Zod), limite por canal (WhatsApp ≤ 400; Instagram ≤ 300; ligação 50–110 palavras), sem links, sem pedido de reunião, sem promessas, saudação com o nome do negócio, pergunta final, “recorrente” só com ≥ 2 evidências. Uma retentativa com o motivo da reprovação; depois, estado `erro`. Sem fatos suficientes, **não chama o modelo** e retorna “Dados insuficientes” com o dado que falta.
@@ -110,6 +111,7 @@ tests/                    testes (tests/db usa Postgres real com RLS)
 14. **Retenção por campo.** O `place_id` fica; localização expira em `PLACES_RETENTION_LOCATION_DAYS`; demais conteúdos só são gravados se `retencao` estiver autorizado e `PLACES_RETENTION_CONTENT_DAYS > 0`. O worker apaga campos vencidos a cada execução (correções manuais ficam). Não há TTL genérico da resposta inteira.
 15. **Exportação**: todos os resultados do filtro (até 20 mil), campos sem permissão `exportacao` saem como `[não exportável]`, e valores que começam com `= + - @` (e variantes) recebem apóstrofo (CSV injection). No XLSX os valores são gravados como texto literal.
 16. **Overture Maps como fonte gratuita de descoberta.** Dados abertos (CDLA-Permissive-2.0 / Apache-2.0) que podem ser guardados, usados no score, na IA e exportados, sem expiração (`field_sources.source = "overture"`). Não trazem nota, avaliações nem horário: esses campos ficam sem registro (desconhecidos, não “ausentes”), por isso o score desses leads tende a ser menor. Detalhes em “Descoberta pelo Overture Maps”.
+17. **CNPJ só no modo local, com índice próprio em vez de banco.** A base da Receita tem dezenas de GB descompactada; o CRM lê os .zip em fluxo (sem descompactar no disco), guarda só as empresas ativas recentes num NDJSON compactado e apaga os .zip. Busca = uma varredura do índice (segundos), com cache da prévia. No Supabase/Vercel o provedor fica desligado (`CNPJ_ENABLED`).
 
 ---
 
@@ -128,6 +130,24 @@ Escopos: **cidade** e **estado** (o estado pede confirmação; pode baixar algum
 **Atribuição e licença.** Os dados são © Overture Maps Foundation, sob CDLA-Permissive-2.0 e Apache-2.0. Ao repassar uma exportação com esses leads, inclua essa atribuição. A LGPD continua valendo: telefone de MEI costuma ser pessoal, então use “Não contatar” e a base legal adequada.
 
 **Teste rápido no seu PC (não grava nada):** `npm run overture:testar -- 4310207 hamburgueria` mostra a versão, quantos MB foram baixados e os primeiros resultados para o código IBGE informado.
+
+## Novas empresas pelo CNPJ (gratuito, só no modo local)
+
+A Receita Federal publica todo mês os dados abertos do CNPJ (todas as empresas do Brasil). O CRM usa isso para achar **empresas abertas recentemente**, que em geral ainda não têm site.
+
+**Atualização e limpeza automáticas.** Na primeira vez, o usuário clica em *Baixar base do CNPJ* (são alguns GB: `Estabelecimentos*.zip`, `Empresas*.zip` e `Municipios.zip`). O CRM:
+1. descobre o mês mais recente no compartilhamento WebDAV público da Receita (`arquivos.receitafederal.gov.br`; endereço e token configuráveis em `CNPJ_WEBDAV_URL` e `CNPJ_SHARE_TOKEN`, porque a Receita já mudou isso em 2026);
+2. baixa os arquivos com retomada (`Range`): se o programa fechar, continua de onde parou;
+3. monta um **índice local** (`.data/cnpj/indice-AAAA-MM.ndjson.gz`) só com estabelecimentos **ativos** abertos nos últimos `CNPJ_JANELA_DIAS` dias (padrão 180), com nome (fantasia ou razão social **sem o CPF** do MEI), CNAE principal e secundários, endereço, município (relacionado ao código IBGE pelo nome), telefones e e-mail;
+4. **apaga os .zip** baixados e qualquer índice ou download de meses anteriores. Fica só o índice do mês atual (algumas centenas de MB).
+
+Depois disso, toda vez que a aba Descoberta abre, o CRM confere (no máximo a cada 6 h) se a Receita publicou um mês novo; se sim, baixa, troca o índice e apaga o antigo sozinho (`CNPJ_AUTO_ATUALIZAR=false` desliga). Também dá para rodar pelo terminal: `npm run cnpj:atualizar`.
+
+**Busca.** Provedor “Receita Federal — novas empresas”: grupo de atividade (lanchonetes e hamburguerias, restaurantes e pizzarias, delivery, bares, padarias, salões) ou códigos CNAE livres, “abertas nos últimos 30/60/90/180/365 dias”, cidade, estado ou **Brasil inteiro**, opção de incluir atividade secundária e um máximo de leads (os mais recentes primeiro). A revisão mostra quantas empresas casam antes de importar. A importação usa a mesma fila (checkpoint a cada 100, retomada, pausa) e o `upsert` por `cnpj` + CNPJ, então repetir não duplica; “Não contatar” e correções manuais valem como sempre.
+
+**O que entra no lead:** nome, endereço, bairro, cidade/UF/IBGE, telefone, e-mail, CNPJ, CNAE e data de abertura (`field_sources.source = "receita"`). Site, Instagram, nota e situação de funcionamento ficam **desconhecidos**. A data de abertura vira o fato `fato:abertura` para a IA (“empresa aberta em novembro de 2026, há 26 dias”), o que permite gerar a abordagem mesmo sem nota ou site.
+
+**LGPD.** São dados públicos, mas telefone e e-mail de MEI costumam ser pessoais. A prospecção se apoia em legítimo interesse: identifique-se, ofereça a saída e use “Não contatar” para quem pedir. O CPF que aparece na razão social de MEI nunca é guardado.
 
 ## Configurar Supabase
 
@@ -197,7 +217,7 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 
 ## O que foi testado
 
-`tests/` (94 testes) cobre:
+`tests/` (109 testes) cobre:
 
 - Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
 - Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`; proteção contra "zip bomb" e planilhas grandes demais.
@@ -209,6 +229,7 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 - Contato: abrir WhatsApp não registra envio nem muda etapa; confirmação salva a versão exata; “Não contatar” bloqueia e sobrevive a reimportação e atualização do provedor.
 - Exportação CSV/XLSX segue o filtro e as permissões; neutraliza fórmulas.
 - Retenção por campo do Places; SSRF.
+- CNPJ: zips fictícios no layout da Receita (`tests/fixtures/make_cnpj_fixture.py`, ISO-8859-1): CSV com aspas, só ativas na janela, nome sem CPF, CNAE secundário, município IBGE; WebDAV simulado (PROPFIND), download retomado por `Range` e após queda; atualização que apaga .zip e o mês anterior; primeira base nunca baixa sozinha; no banco: prévia, importação gratuita, fato de abertura liberando a IA, Brasil inteiro com limite e fatias, reimportação sem duplicar com “Não contatar”, isolamento entre contas.
 - Overture: leitura de um GeoParquet fictício com o esquema do Overture (gerado por `tests/fixtures/make_overture_fixture.py`), seleção de grupos de linhas pelas estatísticas de `bbox`, polígono com buraco, filtro por termo/confiança/situação, catálogo STAC simulado, recusa de resposta não parcial; no banco: job gratuito sem chamadas pagas, reexecução sem duplicar, correção manual e “Não contatar” preservados, checkpoint e retomada, pausa, retentativa e falha definitiva, isolamento entre contas.
 
 `scripts/e2e-local.mjs` percorre a jornada inteira em Chrome real no modo local (capturas em `e2e-shots/`).

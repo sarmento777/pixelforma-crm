@@ -1,4 +1,5 @@
 import { providerLabel } from "@/lib/domain/provider-labels";
+import { formatCnae, formatCnpj } from "@/lib/cnpj/parse";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -57,7 +58,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     instagram: contactBlockers(lead, "instagram"),
     ligacao: contactBlockers(lead, "ligacao"),
   };
-  const reviewsProvider = providerAvailability(providerConfig()).find((p) => p.id === lead.provider && p.id !== "overture");
+  const reviewsProvider = providerAvailability(providerConfig()).find((p) => p.id === lead.provider && (p.id === "google_places" || p.id === "simulado"));
   const canLoadReviews = !!lead.external_id && !!reviewsProvider;
 
   const rows: { label: string; value: React.ReactNode; field?: LeadField }[] = [
@@ -72,6 +73,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     { label: "Instagram", value: lead.instagram_url ? <a className="text-accent hover:underline" href={lead.instagram_url} target="_blank" rel="noopener noreferrer nofollow">{lead.instagram_url.replace("https://www.instagram.com/", "@").replace(/\/$/, "")}</a> : <span className="text-faint">Não informado</span>, field: "instagram" },
     { label: "Horário", value: lead.opening_hours ?? <span className="text-faint">Desconhecido</span>, field: "openingHours" },
     { label: "Situação", value: STATUS_LABEL[lead.business_status], field: "businessStatus" },
+    ...(lead.cnpj || lead.opened_at || lead.email
+      ? [
+          { label: "CNPJ", value: lead.cnpj ? <span>{formatCnpj(lead.cnpj)}{lead.cnae ? <span className="text-faint"> · CNAE {formatCnae(lead.cnae)}</span> : null}</span> : <span className="text-faint">—</span>, field: "cnpj" as LeadField },
+          { label: "Aberta em", value: lead.opened_at ? new Date(`${lead.opened_at}T12:00:00Z`).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : <span className="text-faint">Desconhecido</span>, field: "openedAt" as LeadField },
+          { label: "E-mail", value: lead.email ? <a className="text-accent hover:underline" href={`mailto:${lead.email}`}>{lead.email}</a> : <span className="text-faint">Não informado</span>, field: "email" as LeadField },
+        ]
+      : []),
     { label: "Origem", value: <span>{lead.provider === "simulado" ? "Provedor simulado" : providerLabel(lead.provider)}{lead.external_id ? <span className="text-faint"> · ID {lead.external_id}</span> : null}</span> },
   ];
 

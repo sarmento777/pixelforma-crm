@@ -28,6 +28,8 @@ export interface LeadForAi {
   opening_hours: string | null;
   business_status: string;
   provider: string;
+  /** Data de abertura (CNPJ), AAAA-MM-DD. */
+  opened_at?: string | null;
   field_sources: FieldSources;
   score_reasons: ScoreReason[];
 }
@@ -79,6 +81,15 @@ export function buildFacts(lead: LeadForAi, evidence: EvidenceForAi[], now = new
   }
   if (lead.opening_hours && ok("openingHours")) {
     facts.push({ id: "fato:horario", label: "Horário de funcionamento", value: sanitizeExternal(lead.opening_hours, 200), external: true, source: fs.openingHours?.source ?? "cadastro" });
+  }
+  if (lead.opened_at && ok("openedAt")) {
+    const opened = new Date(`${String(lead.opened_at).slice(0, 10)}T12:00:00Z`);
+    const days = Math.floor((now.getTime() - opened.getTime()) / 86400_000);
+    if (Number.isFinite(days) && days >= 0 && days <= 730) {
+      const when = days < 60 ? `há ${days} dias` : `há cerca de ${Math.round(days / 30)} meses`;
+      const mes = opened.toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
+      facts.push({ id: "fato:abertura", label: "Abertura da empresa", value: `empresa aberta em ${mes} (${when}), segundo o cadastro do CNPJ`, external: false, source: fs.openedAt?.source ?? "cadastro" });
+    }
   }
   if (lead.business_status === "temporariamente_fechado" && ok("businessStatus")) {
     facts.push({ id: "fato:situacao", label: "Situação", value: "temporariamente fechado", external: false, source: fs.businessStatus?.source ?? "cadastro" });

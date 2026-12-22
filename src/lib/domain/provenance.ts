@@ -7,10 +7,11 @@ export const DATA_USES: DataUse[] = ["exibicao", "retencao", "exportacao", "scor
 
 export type LeadField =
   | "name" | "address" | "neighborhood" | "city" | "location" | "phone" | "rating" | "ratingCount"
-  | "website" | "instagram" | "openingHours" | "businessStatus" | "mapsUrl" | "reviews";
+  | "website" | "instagram" | "openingHours" | "businessStatus" | "mapsUrl" | "reviews"
+  | "cnpj" | "email" | "openedAt";
 
 export interface FieldSource {
-  source: "manual" | "csv" | "google_places" | "simulado" | "site_oficial" | "overture";
+  source: "manual" | "csv" | "google_places" | "simulado" | "site_oficial" | "overture" | "receita";
   checkedAt: string;
   expiresAt?: string | null;
   uses: DataUse[];
@@ -70,4 +71,5 @@ export const SOURCE_LABEL: Record<FieldSource["source"], string> = {
   simulado: "Dados simulados",
   site_oficial: "Site oficial",
   overture: "Overture Maps (dados abertos)",
+  receita: "Receita Federal (CNPJ, dados abertos)",
 };

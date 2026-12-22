@@ -58,8 +58,20 @@ export interface LeadRow {
   field_sources: FieldSources;
   manual_overrides: string[];
   notes: string | null;
+  cnpj: string | null;
+  email: string | null;
+  /** AAAA-MM-DD */
+  opened_at: string | null;
+  cnae: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** Coluna date -> "AAAA-MM-DD" (os drivers devolvem Date à meia-noite UTC ou string). */
+function dateOnly(v: unknown): string | null {
+  if (!v) return null;
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).slice(0, 10);
 }
 
 export function normalizeLead(r: Record<string, unknown>): LeadRow {
@@ -74,6 +86,10 @@ export function normalizeLead(r: Record<string, unknown>): LeadRow {
     field_sources: (r.field_sources ?? {}) as FieldSources,
     score_reasons: (r.score_reasons ?? []) as ScoreReason[],
     manual_overrides: (r.manual_overrides ?? []) as string[],
+    cnpj: (r.cnpj as string | null) ?? null,
+    email: (r.email as string | null) ?? null,
+    opened_at: dateOnly(r.opened_at),
+    cnae: (r.cnae as string | null) ?? null,
   };
 }
 

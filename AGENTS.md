@@ -43,6 +43,7 @@ Antes de abrir um PR, os quatro precisam passar: `lint`, `typecheck`, `test`, `b
 | `src/lib/domain/` | Regras puras: score, telefone, CSV, exportação, SSRF, preços, proveniência |
 | `src/lib/ai/` | Fatos com IDs, validação da saída, geradores (Anthropic e simulado) |
 | `src/lib/providers/` | Google Places (real e simulado), Overture Maps (dados abertos), IBGE |
+| `src/lib/cnpj/` | CNPJ aberto da Receita: leitura dos .zip, download WebDAV, índice local e atualização mensal |
 | `src/lib/queue/` | Worker da fila no Postgres, provedores habilitados |
 | `src/lib/server/` | Serviços (leads, importação, mensagens, contato, jobs, limites, sessão) |
 | `src/app/` | Páginas (App Router), Server Actions (`actions.ts`), rotas de API |

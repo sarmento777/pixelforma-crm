@@ -19,20 +19,29 @@ export const JOB_STATUS_LABEL: Record<string, string> = {
 
 export const discoveryParamsSchema = z
   .object({
-    provider: z.enum(["google_places", "simulado", "overture"]),
+    provider: z.enum(["google_places", "simulado", "overture", "cnpj"]),
     scope: z.enum(["cidade", "estado", "brasil"]),
     uf: z.enum(UFS).optional(),
     cityIbge: z.string().regex(/^\d{7}$/).optional(),
     cityName: z.string().max(120).optional(),
-    term: z.string().trim().min(2, "Informe o termo").max(60).default("hamburgueria"),
+    term: z.string().trim().min(2, "Informe o termo").max(120).default("hamburgueria"),
+    /** Só para o provedor CNPJ. */
+    cnaes: z.array(z.string().regex(/^\d{7}$/, "CNAE com 7 dígitos")).max(30).optional(),
+    dias: z.coerce.number().int().min(7).max(730).optional(),
+    limite: z.coerce.number().int().min(1).max(20000).optional(),
+    secundaria: z.boolean().optional(),
   })
+  .refine((p) => p.provider !== "cnpj" || (p.cnaes?.length ?? 0) > 0, { message: "Escolha ao menos uma atividade (CNAE)", path: ["cnaes"] })
   .refine((p) => p.scope === "brasil" || !!p.uf, { message: "Selecione a UF", path: ["uf"] })
   .refine((p) => p.scope !== "cidade" || (!!p.cityIbge && !!p.cityName), { message: "Selecione a cidade", path: ["cityIbge"] });
 export type DiscoveryParams = z.infer<typeof discoveryParamsSchema>;
 
 export interface PlannedUnit {
   key: string;
-  payload: { text: string; term: string; cityIbge: string | null; cityName: string | null; uf: string | null };
+  payload: {
+    text: string; term: string; cityIbge: string | null; cityName: string | null; uf: string | null;
+    cnaes?: string[]; dias?: number; limite?: number; secundaria?: boolean;
+  };
 }
 
 export async function planDiscovery(p: DiscoveryParams, resolver: RegionResolver): Promise<{ units: PlannedUnit[]; regions: string[] }> {
@@ -41,6 +50,20 @@ export async function planDiscovery(p: DiscoveryParams, resolver: RegionResolver
     key: `${uf}:${id}`,
     payload: { text: `${term} em ${nome}, ${uf}`, term, cityIbge: id, cityName: nome, uf },
   });
+  if (p.provider === "cnpj") {
+    // Uma única varredura do índice local cobre a região inteira.
+    const where = p.scope === "cidade" ? `${p.cityName}/${p.uf}` : p.scope === "estado" ? `Todo o estado de ${p.uf}` : "Brasil inteiro";
+    return {
+      units: [{
+        key: `cnpj:${p.scope}:${p.uf ?? "BR"}:${p.cityIbge ?? "*"}`,
+        payload: {
+          text: term, term, cityIbge: p.scope === "cidade" ? p.cityIbge! : null, cityName: p.scope === "cidade" ? p.cityName! : null,
+          uf: p.scope === "brasil" ? null : p.uf!, cnaes: p.cnaes, dias: p.dias ?? 90, limite: p.limite ?? 2000, secundaria: p.secundaria ?? false,
+        },
+      }],
+      regions: [where],
+    };
+  }
   if (p.scope === "cidade") return { units: [mk(p.uf!, p.cityIbge!, p.cityName!)], regions: [`${p.cityName}/${p.uf}`] };
   const ufs = p.scope === "estado" ? [p.uf!] : [...UFS];
   const units: PlannedUnit[] = [];
@@ -56,6 +79,8 @@ export interface JobRuntime {
   providerConfig: ProviderConfig;
   resolver: RegionResolver;
   aiCostPerCallUsd: number;
+  /** Prévia da busca no CNPJ (quantas empresas casam com o filtro). */
+  cnpjPreview?: (payload: PlannedUnit["payload"]) => Promise<{ total: number; month: string } | null>;
 }
 
 function checkScope(p: DiscoveryParams, rt: JobRuntime) {
@@ -72,8 +97,10 @@ export async function estimateDiscoveryJob(ctx: Ctx, raw: unknown, rt: JobRuntim
   if (!parsed.success) throw new AppError(parsed.error.issues[0].message, "invalid");
   const av = checkScope(parsed.data, rt);
   const plan = await planDiscovery(parsed.data, rt.resolver);
-  const estimate = av.free ? estimateOpenData({ areas: plan.units.length }) : estimateDiscovery({ queries: plan.units.length });
+  const estimate = av.free ? estimateOpenData({ areas: plan.units.length, source: parsed.data.provider === "cnpj" ? "cnpj" : "overture" }) : estimateDiscovery({ queries: plan.units.length });
+  const preview = parsed.data.provider === "cnpj" && rt.cnpjPreview ? await rt.cnpjPreview(plan.units[0].payload) : null;
   return {
+    preview,
     params: parsed.data,
     queries: plan.units.length,
     regions: plan.regions,

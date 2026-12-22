@@ -57,7 +57,8 @@ export function JobView({ id, initial }: { id: string; initial: JobData }) {
     });
   }
 
-  const free = data.job.provider === "overture";
+  const free = data.job.provider === "overture" || data.job.provider === "cnpj";
+  const cnpj = data.job.provider === "cnpj";
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -66,7 +67,7 @@ export function JobView({ id, initial }: { id: string; initial: JobData }) {
             {isDiscovery ? `Descoberta: “${p.term}”` : `Rascunhos em lote (${p.channel}, ${p.tone})`}
           </h1>
           <p className="mt-1 text-[12.5px] text-muted">
-            {isDiscovery ? `Regiões: ${p.regions?.join(", ")}` : `${p.leads} leads quentes elegíveis`} · {data.job.provider === "simulado" ? "Provedor simulado (dados fictícios)" : data.job.provider === "google_places" ? "Google Places API (New)" : data.job.provider === "overture" ? "Overture Maps (dados abertos, gratuito)" : "Anthropic"}
+            {isDiscovery ? `Regiões: ${p.regions?.join(", ")}` : `${p.leads} leads quentes elegíveis`} · {data.job.provider === "simulado" ? "Provedor simulado (dados fictícios)" : data.job.provider === "google_places" ? "Google Places API (New)" : data.job.provider === "overture" ? "Overture Maps (dados abertos, gratuito)" : cnpj ? "Receita Federal — CNPJ (dados abertos, gratuito)" : "Anthropic"}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -85,19 +86,21 @@ export function JobView({ id, initial }: { id: string; initial: JobData }) {
       </div>
 
       <Card className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Stat label={free ? "Cidades planejadas" : isDiscovery ? "Consultas planejadas" : "Leads no lote"} value={data.progress.total} />
+        <Stat label={cnpj ? "Buscas" : free ? "Cidades planejadas" : isDiscovery ? "Consultas planejadas" : "Leads no lote"} value={data.progress.total} />
         <Stat label="Concluídas" value={done} />
         {isDiscovery && !free ? <Stat label="Atingiram o limite" value={by.limite ?? 0} hint="Possível cobertura parcial" /> : <Stat label="Em andamento" value={by.em_andamento ?? 0} />}
         <Stat label={isDiscovery ? "Resultados únicos" : "Rascunhos criados"} value={Number(data.job.results_unique)} />
         <Stat label="Falhas pendentes" value={data.progress.retrying + (by.falhou ?? 0)} hint={`${by.falhou ?? 0} definitivas`} />
         {free ? (
-          <Stat label="Custo" value={<span className="text-[16px]">Grátis</span>} hint="Dados abertos do Overture Maps" />
+          <Stat label="Custo" value={<span className="text-[16px]">Grátis</span>} hint={cnpj ? "Base local do CNPJ" : "Dados abertos do Overture Maps"} />
         ) : (
           <Stat label="Gasto / teto (USD)" value={<span className="text-[16px]">{Number(data.job.spent_usd).toFixed(3)} / {Number(data.job.budget_cap_usd).toFixed(2)}</span>} hint={`Reservado ${Number(data.job.reserved_usd).toFixed(3)}`} />
         )}
       </Card>
 
-      {free ? (
+      {cnpj ? (
+        <p className="text-[12px] text-muted">Fonte: dados abertos do CNPJ, Receita Federal. Telefone e e-mail de MEI costumam ser pessoais: use “Não contatar” para quem pedir.</p>
+      ) : free ? (
         <p className="text-[12px] text-muted">© Overture Maps Foundation. Dados sob as licenças CDLA-Permissive-2.0 e Apache-2.0. Ao compartilhar uma exportação com esses dados, inclua esta atribuição.</p>
       ) : null}
 

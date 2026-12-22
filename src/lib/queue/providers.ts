@@ -7,10 +7,12 @@ export interface ProviderConfig {
   placesRetention: PlacesRetentionPolicy;
   simulatedProvider: boolean;
   overtureEnabled: boolean;
+  /** Base local do CNPJ: habilitada e com índice pronto. */
+  cnpj?: { enabled: boolean; ready: boolean };
 }
 
 export interface ProviderAvailability {
-  id: "google_places" | "simulado" | "overture";
+  id: "google_places" | "simulado" | "overture" | "cnpj";
   label: string;
   simulated: boolean;
   /** Sem custo por consulta (dados abertos): dispensa teto de orçamento. */
@@ -47,6 +49,17 @@ export function providerAvailability(cfg: ProviderConfig): ProviderAvailability[
         estado: { enabled: true },
         brasil: { enabled: false, reason: "O Brasil inteiro é grande demais para baixar de uma vez. Busque por estado." },
       },
+    });
+  }
+  if (cfg.cnpj?.enabled) {
+    const reason = cfg.cnpj.ready ? undefined : "Baixe a base do CNPJ primeiro (quadro “Base do CNPJ” nesta página).";
+    const st = reason ? { enabled: false, reason } : { enabled: true };
+    out.push({
+      id: "cnpj",
+      label: "Receita Federal — novas empresas (CNPJ, gratuito)",
+      simulated: false,
+      free: true,
+      scopes: { cidade: st, estado: st, brasil: st },
     });
   }
   const g: ProviderAvailability = {

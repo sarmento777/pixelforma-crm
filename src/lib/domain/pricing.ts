@@ -81,7 +81,14 @@ export function estimateDiscovery(input: DiscoveryEstimateInput): CostEstimate {
 }
 
 /** Descoberta por dados abertos (Overture Maps): sem cobrança por consulta. */
-export function estimateOpenData(input: { areas: number }): CostEstimate {
+export function estimateOpenData(input: { areas: number; source?: "overture" | "cnpj" }): CostEstimate {
+  if (input.source === "cnpj") {
+    return {
+      currency: PRICE_CURRENCY, priceTableDate: PRICE_TABLE_DATE, minUsd: 0, maxUsd: 0, requestsMin: 0, requestsMax: 0,
+      assumptions: ["Busca na base local do CNPJ (dados abertos da Receita Federal): sem custo e sem chamadas externas."],
+      lines: [{ sku: "Receita Federal — base local do CNPJ", requests: "0", usd: "0" }],
+    };
+  }
   return {
     currency: PRICE_CURRENCY,
     priceTableDate: PRICE_TABLE_DATE,
