@@ -80,6 +80,31 @@ export function estimateDiscovery(input: DiscoveryEstimateInput): CostEstimate {
   };
 }
 
+/** Descoberta por dados abertos (Overture Maps): sem cobrança por consulta. */
+export function estimateOpenData(input: { areas: number; source?: "overture" | "cnpj" }): CostEstimate {
+  if (input.source === "cnpj") {
+    return {
+      currency: PRICE_CURRENCY, priceTableDate: PRICE_TABLE_DATE, minUsd: 0, maxUsd: 0, requestsMin: 0, requestsMax: 0,
+      assumptions: ["Busca na base local do CNPJ (dados abertos da Receita Federal): sem custo e sem chamadas externas."],
+      lines: [{ sku: "Receita Federal — base local do CNPJ", requests: "0", usd: "0" }],
+    };
+  }
+  return {
+    currency: PRICE_CURRENCY,
+    priceTableDate: PRICE_TABLE_DATE,
+    minUsd: 0,
+    maxUsd: 0,
+    requestsMin: input.areas,
+    requestsMax: input.areas,
+    assumptions: [
+      "Overture Maps é um conjunto de dados abertos (CDLA-Permissive-2.0 / Apache-2.0): não há cobrança por consulta nem chave.",
+      "O CRM baixa só os trechos dos arquivos que cobrem cada cidade (alguns MB por cidade; capitais podem passar de 50 MB).",
+      "Não traz nota nem nº de avaliações: o score usa telefone, site, Instagram e situação de funcionamento.",
+    ],
+    lines: [{ sku: "Overture Maps — leitura de dados abertos", requests: String(input.areas), usd: "0" }],
+  };
+}
+
 export function estimateGeneration(leads: number, perCallUsd: number): CostEstimate {
   const max = round(leads * perCallUsd * 2); // até 1 retentativa de validação
   return {

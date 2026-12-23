@@ -91,6 +91,11 @@ export function simulatedGenerator(): Generator {
         obs += `${obs ? " e que" : "vi que"} a nota de vocês está em ${nota}`;
         ids.push("fato:nota");
       }
+      const abertura = get("fato:abertura");
+      if (!ids.length && abertura) {
+        obs = "vi que vocês abriram recentemente";
+        ids.push("fato:abertura");
+      }
       if (!ids.length && get("ev:1")) {
         obs = "li uma avaliação recente sobre o atendimento de vocês";
         ids.push("ev:1");

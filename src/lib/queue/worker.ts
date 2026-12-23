@@ -7,7 +7,9 @@ import type { Generator } from "@/lib/ai/generate";
 import type { Channel, Tone } from "@/lib/ai/facts";
 import { ProviderError, type DiscoveryProvider, type PlaceResult } from "@/lib/providers/places";
 import type { RegionResolver } from "@/lib/providers/ibge";
+import { acceptRecord, OvertureError, planArea, readChunk, termMatcher, toOverturePlace, type AreaPolygon, type Chunk, type OvertureSource } from "@/lib/providers/overture";
 import { recalcLead } from "@/lib/server/leads";
+import type { CnpjRecord } from "@/lib/cnpj/parse";
 import { generateForLeadCore } from "@/lib/server/messages";
 
 export interface WorkerDeps {
@@ -19,6 +21,27 @@ export interface WorkerDeps {
   placesUses: string[];
   placesRetention: PlacesRetentionPolicy;
   random?: () => number;
+  overture?: OvertureDeps;
+  cnpj?: CnpjDeps;
+}
+
+export interface CnpjSearchPayload {
+  term: string; cityIbge: string | null; cityName: string | null; uf: string | null;
+  cnaes?: string[]; dias?: number; limite?: number; secundaria?: boolean;
+}
+
+export interface CnpjDeps {
+  /** Busca no índice local; devolve os registros (mais recentes primeiro) e o mês da base. */
+  search(p: CnpjSearchPayload): Promise<{ month: string; records: CnpjRecord[] }>;
+  sliceMs?: number;
+}
+
+export interface OvertureDeps {
+  source: OvertureSource;
+  area(ibge: string): Promise<AreaPolygon>;
+  minConfidence: number;
+  /** Tempo máximo de uma passada antes de devolver a unidade à fila com checkpoint. */
+  sliceMs?: number;
 }
 
 export interface WorkerOptions {
@@ -42,7 +65,7 @@ export interface UnitRow {
   payload: Record<string, unknown>;
   attempts: number;
   max_attempts: number;
-  checkpoint: { page?: number; token?: string | null; found?: number; inserted?: number };
+  checkpoint: { page?: number; token?: string | null; found?: number; inserted?: number; plan?: Chunk[]; next?: number; release?: string; total?: number };
 }
 
 interface JobRow {
@@ -120,7 +143,17 @@ async function reserveOrStop(db: Database, jobId: string, usd: number) {
 
 // ---------------- Upsert idempotente de lugares ----------------
 
-const PLACE_COLUMNS: { col: string; field: LeadField; override: string; get: (p: PlaceResult) => unknown }[] = [
+/** Lugar vindo de um provedor; instagram é opcional (o Google não fornece). */
+export type ProviderPlace = PlaceResult & {
+  instagram?: string | null;
+  cnpj?: string | null;
+  email?: string | null;
+  /** AAAA-MM-DD */
+  openedAt?: string | null;
+  cnae?: string | null;
+};
+
+const PLACE_COLUMNS: { col: string; field: LeadField; override: string; get: (p: ProviderPlace) => unknown }[] = [
   { col: "name", field: "name", override: "name", get: (p) => p.name },
   { col: "address", field: "address", override: "address", get: (p) => p.address },
   { col: "neighborhood", field: "neighborhood", override: "neighborhood", get: (p) => p.neighborhood },
@@ -136,6 +169,11 @@ const PLACE_COLUMNS: { col: string; field: LeadField; override: string; get: (p:
   { col: "opening_hours", field: "openingHours", override: "opening_hours", get: (p) => p.hours },
   { col: "business_status", field: "businessStatus", override: "business_status", get: (p) => p.businessStatus },
   { col: "maps_url", field: "mapsUrl", override: "maps_url", get: (p) => p.mapsUrl },
+  { col: "instagram_url", field: "instagram", override: "instagram_url", get: (p) => p.instagram },
+  { col: "cnpj", field: "cnpj", override: "cnpj", get: (p) => p.cnpj },
+  { col: "cnae", field: "cnpj", override: "cnae", get: (p) => p.cnae },
+  { col: "email", field: "email", override: "email", get: (p) => p.email },
+  { col: "opened_at", field: "openedAt", override: "opened_at", get: (p) => p.openedAt },
 ];
 
 /**
@@ -144,14 +182,22 @@ const PLACE_COLUMNS: { col: string; field: LeadField; override: string; get: (p:
  */
 export async function upsertPlace(
   q: Queryable,
-  args: { accountId: string; providerId: string; simulated: boolean; place: PlaceResult; city: { name: string | null; ibge: string | null; uf: string | null }; uses: string[]; retention: PlacesRetentionPolicy },
+  args: {
+    accountId: string; providerId: string; simulated: boolean; place: ProviderPlace;
+    city: { name: string | null; ibge: string | null; uf: string | null }; uses: string[]; retention: PlacesRetentionPolicy;
+    /** Dados abertos (ex.: Overture): todos os usos, sem expiração. */
+    openSource?: "overture" | "receita";
+    /** Campos que o provedor não fornece: não são gravados (desconhecido ≠ ausência). */
+    skipFields?: LeadField[];
+  },
 ): Promise<{ id: string; inserted: boolean }> {
   const { place: p } = args;
   const sources: FieldSources = {};
   const cols: string[] = [];
   const vals: unknown[] = [];
   for (const c of PLACE_COLUMNS) {
-    const src = args.simulated ? ownDataSource("simulado") : placesFieldSource(c.field, args.uses, args.retention);
+    if (c.get(p) === undefined || args.skipFields?.includes(c.field)) continue;
+    const src = args.openSource ? ownDataSource(args.openSource) : args.simulated ? ownDataSource("simulado") : placesFieldSource(c.field, args.uses, args.retention);
     if (!src && c.col !== "name") continue;
     if (src) sources[c.field] = src;
     cols.push(c.col);
@@ -181,7 +227,116 @@ export async function upsertPlace(
 
 // ---------------- Processamento das unidades ----------------
 
+const OVERTURE_SKIP: LeadField[] = ["neighborhood", "rating", "ratingCount", "openingHours"];
+
+/**
+ * Overture: planeja os grupos de linhas da cidade uma vez (checkpoint) e processa um grupo por vez.
+ * Cada grupo é gravado na mesma transação do checkpoint; ao estourar a fatia de tempo, a unidade volta à fila.
+ */
+async function processOverture(deps: WorkerDeps, unit: UnitRow, job: JobRow) {
+  const ov = deps.overture;
+  if (!ov) throw new ProviderError("Provedor Overture desligado (OVERTURE_ENABLED=false).", false);
+  const payload = unit.payload as { term?: string; text: string; cityIbge: string | null; cityName: string | null; uf: string | null };
+  if (!payload.cityIbge) throw new ProviderError("Cidade sem código IBGE.", false);
+  const started = Date.now();
+  const slice = ov.sliceMs ?? 15_000;
+  const wrap = (e: unknown) => (e instanceof OvertureError ? new ProviderError(e.message, e.transient) : e);
+  try {
+    const area = await ov.area(payload.cityIbge);
+    const cp = { ...unit.checkpoint, next: unit.checkpoint.next ?? 0, found: unit.checkpoint.found ?? 0, inserted: unit.checkpoint.inserted ?? 0 };
+    if (!cp.plan) {
+      cp.plan = await planArea(ov.source, area.bbox);
+      cp.release = await ov.source.release();
+      await deps.db.system((q) => q.query("update job_units set checkpoint = $2::jsonb, updated_at = now() where id = $1", [unit.id, JSON.stringify(cp)]));
+    }
+    const match = termMatcher(payload.term ?? payload.text.split(" em ")[0]);
+    while (cp.next < cp.plan.length) {
+      const st = await deps.db.system((q) => q.query<{ status: string }>("select status from jobs where id = $1", [job.id]));
+      if (st[0]?.status !== "em_andamento") throw new JobStopped();
+      const records = await readChunk(ov.source, cp.plan[cp.next]);
+      const places = records.filter((r) => acceptRecord(r, area, match, { minConfidence: ov.minConfidence })).map(toOverturePlace);
+      await deps.db.system(async (q) => {
+        let inserted = 0;
+        for (const op of places) {
+          const place: ProviderPlace = { ...op, neighborhood: null, rating: null, ratingCount: null, hours: null };
+          const r = await upsertPlace(q, {
+            accountId: job.account_id, providerId: "overture", simulated: false, place, openSource: "overture", skipFields: OVERTURE_SKIP,
+            city: { name: payload.cityName, ibge: payload.cityIbge, uf: payload.uf }, uses: deps.placesUses, retention: deps.placesRetention,
+          });
+          if (r.inserted) inserted++;
+        }
+        cp.next++;
+        cp.found += places.length;
+        cp.inserted += inserted;
+        await q.query("update job_units set checkpoint = $2::jsonb, updated_at = now() where id = $1", [unit.id, JSON.stringify(cp)]);
+        if (inserted) await q.query("update jobs set results_unique = results_unique + $2 where id = $1", [job.id, inserted]);
+      });
+      if (cp.next < cp.plan.length && Date.now() - started > slice) return { status: "pendente" as const, result: { found: cp.found, inserted: cp.inserted, progress: `${cp.next}/${cp.plan.length}` } };
+    }
+    return { status: "concluida" as const, result: { found: cp.found, inserted: cp.inserted, chunks: cp.plan.length, release: cp.release } };
+  } catch (e) {
+    throw wrap(e);
+  }
+}
+
+const CNPJ_SKIP: LeadField[] = ["location", "rating", "ratingCount", "openingHours", "website", "businessStatus"];
+
+export function cnpjToPlace(r: CnpjRecord): ProviderPlace {
+  const city = r.cn;
+  const address = [r.e, city, r.uf].filter(Boolean).join(", ") || null;
+  const d = `${r.d.slice(0, 4)}-${r.d.slice(4, 6)}-${r.d.slice(6, 8)}`;
+  return {
+    id: r.c, name: r.n, address, neighborhood: r.b, lat: null, lng: null, businessStatus: "desconhecido",
+    mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address ? `${r.n}, ${address}` : r.n)}`,
+    phone: r.t[0] ?? null, website: null, rating: null, ratingCount: null, hours: null,
+    cnpj: r.c, cnae: r.p, email: r.em, openedAt: d,
+  };
+}
+
+/**
+ * CNPJ: varre o índice local uma vez (com cache) e grava em lotes de 100, cada lote com o checkpoint.
+ * Devolve a vez à fila ao estourar a fatia de tempo e renova o lease enquanto trabalha.
+ */
+async function processCnpj(deps: WorkerDeps, unit: UnitRow, job: JobRow) {
+  const cn = deps.cnpj;
+  if (!cn) throw new ProviderError("Base do CNPJ indisponível neste computador.", false);
+  const payload = unit.payload as unknown as CnpjSearchPayload;
+  const started = Date.now();
+  const slice = cn.sliceMs ?? 15_000;
+  const res = await cn.search(payload);
+  const prev = unit.checkpoint;
+  const cp = { next: prev.release === res.month ? prev.next ?? 0 : 0, found: res.records.length, inserted: prev.inserted ?? 0, release: res.month };
+  while (cp.next < res.records.length) {
+    const st = await deps.db.system((q) => q.query<{ status: string }>("select status from jobs where id = $1", [job.id]));
+    if (st[0]?.status !== "em_andamento") throw new JobStopped();
+    const batch = res.records.slice(cp.next, cp.next + 100);
+    await deps.db.system(async (q) => {
+      let inserted = 0;
+      for (const r of batch) {
+        const out = await upsertPlace(q, {
+          accountId: job.account_id, providerId: "cnpj", simulated: false, place: cnpjToPlace(r), openSource: "receita", skipFields: CNPJ_SKIP,
+          city: { name: r.cn, ibge: r.i, uf: r.uf || null }, uses: deps.placesUses, retention: deps.placesRetention,
+        });
+        if (out.inserted) inserted++;
+      }
+      cp.next += batch.length;
+      cp.inserted += inserted;
+      await q.query(
+        `update job_units set checkpoint = $2::jsonb, locked_until = now() + make_interval(secs => ${LEASE_SECONDS}), updated_at = now() where id = $1`,
+        [unit.id, JSON.stringify(cp)],
+      );
+      if (inserted) await q.query("update jobs set results_unique = results_unique + $2 where id = $1", [job.id, inserted]);
+    });
+    if (cp.next < res.records.length && Date.now() - started > slice) {
+      return { status: "pendente" as const, result: { found: cp.found, inserted: cp.inserted, progress: `${cp.next}/${res.records.length}` } };
+    }
+  }
+  return { status: "concluida" as const, result: { found: cp.found, inserted: cp.inserted, release: res.month } };
+}
+
 async function processDiscovery(deps: WorkerDeps, unit: UnitRow, job: JobRow) {
+  if (job.provider === "overture") return processOverture(deps, unit, job);
+  if (job.provider === "cnpj") return processCnpj(deps, unit, job);
   const provider = deps.provider(job.provider);
   const payload = unit.payload as { text: string; cityIbge: string | null; cityName: string | null; uf: string | null; subdivision?: string };
   const cp = { page: unit.checkpoint.page ?? 0, token: unit.checkpoint.token ?? null, found: unit.checkpoint.found ?? 0, inserted: unit.checkpoint.inserted ?? 0 };
@@ -291,6 +446,15 @@ export async function processUnit(deps: WorkerDeps, unit: UnitRow) {
   const job = jobs[0];
   try {
     const out = job.kind === "descoberta" ? await processDiscovery(deps, unit, job) : await processMessage(deps, unit, job);
+    if (out.status === "pendente") {
+      // Pausa voluntária com checkpoint salvo: volta à fila sem contar como tentativa.
+      await deps.db.system((q) =>
+        q.query("update job_units set status = 'pendente', attempts = greatest(0, attempts - 1), locked_until = null, next_run_at = now(), result = $2::jsonb, updated_at = now() where id = $1", [
+          unit.id, JSON.stringify(out.result),
+        ]),
+      );
+      return;
+    }
     await deps.db.system((q) =>
       q.query("update job_units set status = $2, result = $3::jsonb, locked_until = null, last_error = null, updated_at = now() where id = $1", [
         unit.id, out.status, JSON.stringify(out.result),

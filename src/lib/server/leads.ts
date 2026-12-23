@@ -58,8 +58,20 @@ export interface LeadRow {
   field_sources: FieldSources;
   manual_overrides: string[];
   notes: string | null;
+  cnpj: string | null;
+  email: string | null;
+  /** AAAA-MM-DD */
+  opened_at: string | null;
+  cnae: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** Coluna date -> "AAAA-MM-DD" (os drivers devolvem Date à meia-noite UTC ou string). */
+function dateOnly(v: unknown): string | null {
+  if (!v) return null;
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).slice(0, 10);
 }
 
 export function normalizeLead(r: Record<string, unknown>): LeadRow {
@@ -74,6 +86,10 @@ export function normalizeLead(r: Record<string, unknown>): LeadRow {
     field_sources: (r.field_sources ?? {}) as FieldSources,
     score_reasons: (r.score_reasons ?? []) as ScoreReason[],
     manual_overrides: (r.manual_overrides ?? []) as string[],
+    cnpj: (r.cnpj as string | null) ?? null,
+    email: (r.email as string | null) ?? null,
+    opened_at: dateOnly(r.opened_at),
+    cnae: (r.cnae as string | null) ?? null,
   };
 }
 
@@ -134,10 +150,12 @@ export const leadFiltersSchema = z.object({
   whatsapp: z.enum(["desconhecido", "provavel", "confirmado", "nao_whatsapp"]).optional(),
   status: z.enum(["ativo", "temporariamente_fechado", "permanentemente_fechado", "desconhecido"]).optional(),
   dnc: z.enum(["sim", "nao"]).optional(),
+  /** "Mais chances de fechar": só contatáveis em aberto, maior score primeiro. */
+  chances: z.enum(["1"]).optional(),
   sort: z.enum(["score", "name", "rating", "rating_count", "created_at", "next_followup_at", "city"]).default("score"),
   dir: z.enum(["asc", "desc"]).default("desc"),
   page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(5).max(100).default(25),
+  pageSize: z.coerce.number().int().min(5).max(500).default(25),
 });
 export type LeadFilters = z.infer<typeof leadFiltersSchema>;
 
@@ -173,12 +191,27 @@ export function buildLeadWhere(accountId: string, f: LeadFilters): { where: stri
   else c.push(`business_status <> 'permanentemente_fechado'`); // ocultos por padrão
   if (f.dnc === "sim") c.push("do_not_contact");
   if (f.dnc === "nao") c.push("not do_not_contact");
+  if (f.chances) {
+    // Quem ainda pode virar cliente: contatável, em aberto, com algum ponto de score e um jeito de falar com a empresa.
+    c.push("not do_not_contact", "stage not in ('fechado', 'perdido')", "score > 0", "(phone_e164 is not null or instagram_url is not null or email is not null)");
+  }
   return { where: c.join(" and "), params };
+}
+
+/**
+ * Ordem da listagem. Em "Mais chances de fechar": score, depois quem já respondeu/avançou no funil,
+ * depois quem tem telefone e mais avaliações.
+ */
+export function leadOrder(f: LeadFilters): string {
+  if (f.chances) {
+    return `score desc, case stage when 'proposta' then 0 when 'reuniao' then 1 when 'respondeu' then 2 when 'contatado' then 3 else 4 end, (phone_e164 is not null) desc, rating_count desc nulls last, id`;
+  }
+  return `${f.sort} ${f.dir} nulls last, id`;
 }
 
 export async function listLeads(ctx: Ctx, f: LeadFilters) {
   const { where, params } = buildLeadWhere(ctx.accountId, f);
-  const order = `${f.sort} ${f.dir} nulls last, id`;
+  const order = leadOrder(f);
   return asUser(ctx, async (q) => {
     const total = await q.query<{ n: number }>(`select count(*)::int as n from leads where ${where}`, params);
     const rows = await q.query(`select * from leads where ${where} order by ${order} limit ${f.pageSize} offset ${(f.page - 1) * f.pageSize}`, params);
@@ -190,7 +223,7 @@ export async function listLeads(ctx: Ctx, f: LeadFilters) {
 export async function listAllLeads(ctx: Ctx, f: LeadFilters, cap = 20000) {
   const { where, params } = buildLeadWhere(ctx.accountId, f);
   return asUser(ctx, async (q) =>
-    (await q.query(`select * from leads where ${where} order by ${f.sort} ${f.dir} nulls last, id limit ${cap}`, params)).map(normalizeLead),
+    (await q.query(`select * from leads where ${where} order by ${leadOrder(f)} limit ${cap}`, params)).map(normalizeLead),
   );
 }
 
@@ -467,6 +500,29 @@ export async function pipelineBoard(ctx: Ctx, f: { q?: string; showDnc?: boolean
 }
 
 /** Exclusão definitiva (direito de eliminação). Remove histórico, evidências e versões em cascata. */
+/**
+ * Exclui em lote os leads do filtro atual: só os da página visível ou todos os do filtro.
+ * `expected` é a quantidade que o usuário viu na tela; se mudou nesse meio-tempo, nada é apagado.
+ * O registro de "Não contatar" (dnc_registry) continua valendo para quem voltar numa importação.
+ */
+export async function deleteLeadsByFilter(ctx: Ctx, f: LeadFilters, scope: "pagina" | "filtro", expected: number) {
+  if (!Number.isInteger(expected) || expected < 1) throw new AppError("Nada para excluir.", "invalid");
+  if (expected > 20000) throw new AppError("No máximo 20.000 leads por vez. Refine os filtros.", "invalid");
+  const { where, params } = buildLeadWhere(ctx.accountId, f);
+  return asUser(ctx, async (q) => {
+    const sql =
+      scope === "pagina"
+        ? `select id from leads where ${where} order by ${leadOrder(f)} limit ${f.pageSize} offset ${(f.page - 1) * f.pageSize}`
+        : `select id from leads where ${where} limit 20001`;
+    const ids = (await q.query<{ id: string }>(sql, params)).map((r) => r.id);
+    if (ids.length !== expected) {
+      throw new AppError(`A lista mudou (agora são ${ids.length.toLocaleString("pt-BR")} leads). Recarregue a página e confira antes de excluir.`, "conflict");
+    }
+    const del = await q.query<{ id: string }>("delete from leads where account_id = $1 and id = any($2::uuid[]) returning id", [ctx.accountId, ids]);
+    return { deleted: del.length };
+  });
+}
+
 export async function deleteLead(ctx: Ctx, id: string) {
   return asUser(ctx, async (q) => {
     const r = await q.query("delete from leads where id = $1 and account_id = $2 returning id", [id, ctx.accountId]);

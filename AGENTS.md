@@ -16,70 +16,73 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-# PixelForma® CRM — regras para agentes
+# PixelForma® CRM — rules for agents
 
-CRM de prospecção da PixelForma para negócios locais (início: hamburguerias). Leia antes de qualquer tarefa: este arquivo, `README.md` (arquitetura e decisões) e `ESPECIFICACAO.md` (requisitos originais). Interface, mensagens, commits e PRs em **português brasileiro**.
+Prospecting CRM by PixelForma for local businesses in Brazil (starting with burger restaurants). Before any task, read this file, `README.md` (architecture and decisions) and `ESPECIFICACAO.md` (original requirements, in Portuguese).
 
-## Comandos
+**Language:** the app's interface and every user-facing message (UI text, `AppError` messages, AI prompts and outputs) stay in **Brazilian Portuguese**. Everything on GitHub is in **English**: commit messages, branch names, PR titles and descriptions, `README.md`, this file and configuration comments (`.env.example`).
+
+## Commands
 
 ```bash
-npm ci                 # instalar
-npm run dev            # modo local (sem DATABASE_URL): PGlite + seed fictício + IA simulada
+npm ci                 # install
+npm run dev            # local mode (no DATABASE_URL): PGlite + fictitious seed + simulated AI
 npm run lint
 npm run typecheck
-npm test               # Vitest; tests/db usa Postgres real (PGlite) com RLS
+npm test               # Vitest; tests/db uses real Postgres (PGlite) with RLS
 npm run build
 ```
 
-Antes de abrir um PR, os quatro precisam passar: `lint`, `typecheck`, `test`, `build`. O CI (`.github/workflows/ci.yml`) roda os mesmos passos.
+All four (`lint`, `typecheck`, `test`, `build`) must pass before opening a PR. CI (`.github/workflows/ci.yml`) runs the same steps.
 
-## Onde fica cada coisa
+## Where things live
 
-| Caminho | Conteúdo |
+| Path | Contents |
 |---|---|
-| `supabase/migrations/` | Schema + RLS. Fonte única para produção, modo local e testes |
-| `db/local/00_supabase_shim.sql` | Shim do Supabase só para PGlite. Nunca aplicar no Supabase |
-| `prompts/abordagem.v1.md` | Prompt de sistema da IA |
-| `src/lib/domain/` | Regras puras: score, telefone, CSV, exportação, SSRF, preços, proveniência |
-| `src/lib/ai/` | Fatos com IDs, validação da saída, geradores (Anthropic e simulado) |
-| `src/lib/providers/` | Google Places (real e simulado), IBGE |
-| `src/lib/queue/` | Worker da fila no Postgres, provedores habilitados |
-| `src/lib/server/` | Serviços (leads, importação, mensagens, contato, jobs, limites, sessão) |
-| `src/app/` | Páginas (App Router), Server Actions (`actions.ts`), rotas de API |
-| `src/components/` | UI no estilo shadcn (`ui.tsx`), shell, modal, mapa |
-| `tests/` | Testes de domínio e, em `tests/db/`, integração com banco |
+| `supabase/migrations/` | Schema + RLS. Single source for production, local mode and tests |
+| `db/local/00_supabase_shim.sql` | Supabase shim for PGlite only. Never apply it to Supabase |
+| `prompts/abordagem.v1.md` | AI system prompt |
+| `src/lib/domain/` | Pure rules: score, phone, CSV, export, SSRF, pricing, provenance |
+| `src/lib/ai/` | Facts with IDs, output validation, generators (Anthropic and simulated) |
+| `src/lib/providers/` | Google Places (real and simulated), Overture Maps (open data), IBGE |
+| `src/lib/cnpj/` | CNPJ open data from Receita Federal: zip reading, WebDAV download, local index and monthly refresh |
+| `src/lib/queue/` | Postgres queue worker, enabled providers |
+| `src/lib/server/` | Services (leads, imports, messages, contact, jobs, limits, session) |
+| `src/app/` | Pages (App Router), Server Actions (`actions.ts`), API routes |
+| `src/components/` | shadcn-style UI (`ui.tsx`), shell, modal, map |
+| `tests/` | Domain tests and, in `tests/db/`, database integration tests |
 
-## Regras inegociáveis
+## Non-negotiable rules
 
-### Dados e segurança
-- **Toda tabela nova tem `account_id` e RLS** (`using/with check (public.is_member(account_id))`) e grants para `authenticated`. Nunca para `anon`.
-- Acesso de usuário sempre via `asUser(ctx, …)` (transação com `role authenticated`) **e** filtro explícito `account_id = ctx.accountId`. `db.system` só para rotinas internas (fila, bootstrap), sempre filtrando `account_id`.
-- Mudança de schema = **nova migration** em `supabase/migrations/` (nunca editar uma já publicada) + teste em `tests/db/`.
-- Nunca commitar `.env*` (exceto `.env.example`), chaves, tokens ou dados reais de leads. Nada de dados pessoais ou payloads de provedores em logs.
-- Entradas validadas no servidor (Zod). Erros para o usuário via `AppError` com mensagem em português.
-- `SUPABASE_SERVICE_ROLE_KEY` não é usada. Não introduza.
+### Data and security
+- **Every new table has `account_id` and RLS** (`using/with check (public.is_member(account_id))`) and grants for `authenticated`. Never for `anon`.
+- User access always goes through `asUser(ctx, …)` (a transaction with `role authenticated`) **and** an explicit `account_id = ctx.accountId` filter. `db.system` is only for internal routines (queue, bootstrap), always filtering by `account_id`.
+- Schema change = **new migration** in `supabase/migrations/` (never edit a published one) + a test in `tests/db/`.
+- Never commit `.env*` (except `.env.example`), keys, tokens or real lead data. No personal data or provider payloads in logs.
+- Inputs validated on the server (Zod). User-facing errors via `AppError` with a Portuguese message.
+- `SUPABASE_SERVICE_ROLE_KEY` is not used. Do not introduce it.
 
-### Regras de negócio que não podem regredir
-- **Desconhecido ≠ ausência verificada** no score; permanentemente fechado = score 0 e oculto.
-- **“Não contatar”** bloqueia abordagens e lotes e sobrevive a reimportação/atualização (`dnc_registry` + trigger).
-- **Abrir um canal não registra envio nem muda etapa.** Só a confirmação manual salva a versão exata do texto.
-- WhatsApp só abre com **autorização registrada**; celular válido é só “provável”.
-- **Correções manuais** (`manual_overrides`) nunca são sobrescritas por provedor ou CSV.
-- Uso de dados do Google Places respeita `field_sources` (usos e expiração por campo). Nada do Places vai para a IA, exportação ou score sem o uso autorizado.
-- Orçamento dos jobs: reserva atômica antes de cada chamada paga; nunca acima do teto.
-- IA: só fatos autorizados, cada fato com ID; saída validada no backend (canal, tamanho, IDs, sem links/reunião/promessas).
+### Business rules that must not regress
+- **Unknown ≠ verified absence** in the score; permanently closed = score 0 and hidden.
+- **“Não contatar” (do not contact)** blocks outreach and batches and survives re-imports/refreshes (`dnc_registry` + trigger).
+- **Opening a channel does not log a send or change the stage.** Only the manual confirmation saves the exact text version.
+- WhatsApp only opens with **recorded consent**; a valid mobile number is only “probable”.
+- **Manual corrections** (`manual_overrides`) are never overwritten by a provider or CSV.
+- Google Places data follows `field_sources` (uses and expiry per field). Nothing from Places goes to the AI, export or score without the authorized use.
+- Job budgets: atomic reservation before every paid call; never above the cap.
+- AI: only authorized facts, each with an ID; output validated on the backend (channel, length, IDs, no links/meetings/promises).
 
-### Código e UI
-- Next.js 16 App Router: Server Components por padrão; `"use client"` só onde precisa de interação. Middleware se chama `proxy.ts`.
-- Use os componentes de `src/components/ui.tsx` e as cores do tema (`bg-panel`, `text-muted`, `text-accent`, `bg-hot-soft` etc.). Nada de cores fixas: tema claro e escuro precisam funcionar.
-- Classificação sempre em texto além da cor. Estados de carregamento, vazio e erro em toda tela nova. Celular: dados essenciais e ações de contato primeiro.
-- Acessibilidade: labels em todos os campos, ações por teclado (o Kanban tem “Mover para” além do arrastar).
-- Respostas simuladas ou dados fictícios sempre sinalizados na interface.
+### Code and UI
+- Next.js 16 App Router: Server Components by default; `"use client"` only where interaction is needed. Middleware is called `proxy.ts`.
+- Use the components in `src/components/ui.tsx` and the theme colors (`bg-panel`, `text-muted`, `text-accent`, `bg-hot-soft`, etc.). No hard-coded colors: light and dark themes must both work.
+- Classification always in text as well as color. Loading, empty and error states on every new screen. Mobile: essential data and contact actions first.
+- Accessibility: labels on every field, keyboard actions (the Kanban has “Mover para” besides drag and drop).
+- Simulated responses or fictitious data are always flagged in the UI.
 
-## Fluxo de trabalho
+## Workflow
 
-1. Crie uma branch (`feat/…`, `fix/…`, `docs/…`). Nunca faça push direto na `main`.
-2. Para bug: escreva primeiro o teste que falha. Para funcionalidade: teste do serviço em `tests/` (com banco em `tests/db/` quando tocar dados).
-3. Rode `lint`, `typecheck`, `test`, `build`.
-4. Abra um PR em português explicando o quê, por quê e como foi testado. Decisões que afetam funcionamento, custo ou deploy vão também para o `README.md`.
-5. Não faça merge sem aprovação do dono do repositório.
+1. Create a branch (`feat/…`, `fix/…`, `docs/…`). Never push directly to `main`.
+2. For a bug, write the failing test first. For a feature, add a service test in `tests/` (with a database test in `tests/db/` when it touches data).
+3. Run `lint`, `typecheck`, `test`, `build`.
+4. Open a PR in English explaining what, why and how it was tested. Decisions that affect behavior, cost or deployment also go into `README.md`.
+5. Do not merge without the repository owner's approval.

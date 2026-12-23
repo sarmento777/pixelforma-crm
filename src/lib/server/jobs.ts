@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { num, type Queryable } from "@/lib/db/types";
 import { UFS } from "@/lib/domain/csv-import";
-import { estimateDiscovery, estimateGeneration, type CostEstimate } from "@/lib/domain/pricing";
+import { estimateDiscovery, estimateGeneration, estimateOpenData, type CostEstimate } from "@/lib/domain/pricing";
 import type { RegionResolver } from "@/lib/providers/ibge";
 import { jobProgress } from "@/lib/queue/worker";
 import { providerAvailability, type ProviderConfig } from "@/lib/queue/providers";
@@ -19,28 +19,51 @@ export const JOB_STATUS_LABEL: Record<string, string> = {
 
 export const discoveryParamsSchema = z
   .object({
-    provider: z.enum(["google_places", "simulado"]),
+    provider: z.enum(["google_places", "simulado", "overture", "cnpj"]),
     scope: z.enum(["cidade", "estado", "brasil"]),
     uf: z.enum(UFS).optional(),
     cityIbge: z.string().regex(/^\d{7}$/).optional(),
     cityName: z.string().max(120).optional(),
-    term: z.string().trim().min(2, "Informe o termo").max(60).default("hamburgueria"),
+    term: z.string().trim().min(2, "Informe o termo").max(120).default("hamburgueria"),
+    /** Só para o provedor CNPJ. */
+    cnaes: z.array(z.string().regex(/^\d{7}$/, "CNAE com 7 dígitos")).max(30).optional(),
+    dias: z.coerce.number().int().min(7).max(730).optional(),
+    limite: z.coerce.number().int().min(1).max(20000).optional(),
+    secundaria: z.boolean().optional(),
   })
+  .refine((p) => p.provider !== "cnpj" || (p.cnaes?.length ?? 0) > 0, { message: "Escolha ao menos uma atividade (CNAE)", path: ["cnaes"] })
   .refine((p) => p.scope === "brasil" || !!p.uf, { message: "Selecione a UF", path: ["uf"] })
   .refine((p) => p.scope !== "cidade" || (!!p.cityIbge && !!p.cityName), { message: "Selecione a cidade", path: ["cityIbge"] });
 export type DiscoveryParams = z.infer<typeof discoveryParamsSchema>;
 
 export interface PlannedUnit {
   key: string;
-  payload: { text: string; cityIbge: string | null; cityName: string | null; uf: string | null };
+  payload: {
+    text: string; term: string; cityIbge: string | null; cityName: string | null; uf: string | null;
+    cnaes?: string[]; dias?: number; limite?: number; secundaria?: boolean;
+  };
 }
 
 export async function planDiscovery(p: DiscoveryParams, resolver: RegionResolver): Promise<{ units: PlannedUnit[]; regions: string[] }> {
   const term = p.term.trim();
   const mk = (uf: string, id: string, nome: string): PlannedUnit => ({
     key: `${uf}:${id}`,
-    payload: { text: `${term} em ${nome}, ${uf}`, cityIbge: id, cityName: nome, uf },
+    payload: { text: `${term} em ${nome}, ${uf}`, term, cityIbge: id, cityName: nome, uf },
   });
+  if (p.provider === "cnpj") {
+    // Uma única varredura do índice local cobre a região inteira.
+    const where = p.scope === "cidade" ? `${p.cityName}/${p.uf}` : p.scope === "estado" ? `Todo o estado de ${p.uf}` : "Brasil inteiro";
+    return {
+      units: [{
+        key: `cnpj:${p.scope}:${p.uf ?? "BR"}:${p.cityIbge ?? "*"}`,
+        payload: {
+          text: term, term, cityIbge: p.scope === "cidade" ? p.cityIbge! : null, cityName: p.scope === "cidade" ? p.cityName! : null,
+          uf: p.scope === "brasil" ? null : p.uf!, cnaes: p.cnaes, dias: p.dias ?? 90, limite: p.limite ?? 2000, secundaria: p.secundaria ?? false,
+        },
+      }],
+      regions: [where],
+    };
+  }
   if (p.scope === "cidade") return { units: [mk(p.uf!, p.cityIbge!, p.cityName!)], regions: [`${p.cityName}/${p.uf}`] };
   const ufs = p.scope === "estado" ? [p.uf!] : [...UFS];
   const units: PlannedUnit[] = [];
@@ -56,6 +79,8 @@ export interface JobRuntime {
   providerConfig: ProviderConfig;
   resolver: RegionResolver;
   aiCostPerCallUsd: number;
+  /** Prévia da busca no CNPJ (quantas empresas casam com o filtro). */
+  cnpjPreview?: (payload: PlannedUnit["payload"]) => Promise<{ total: number; month: string } | null>;
 }
 
 function checkScope(p: DiscoveryParams, rt: JobRuntime) {
@@ -72,20 +97,25 @@ export async function estimateDiscoveryJob(ctx: Ctx, raw: unknown, rt: JobRuntim
   if (!parsed.success) throw new AppError(parsed.error.issues[0].message, "invalid");
   const av = checkScope(parsed.data, rt);
   const plan = await planDiscovery(parsed.data, rt.resolver);
-  const estimate = estimateDiscovery({ queries: plan.units.length });
+  const estimate = av.free ? estimateOpenData({ areas: plan.units.length, source: parsed.data.provider === "cnpj" ? "cnpj" : "overture" }) : estimateDiscovery({ queries: plan.units.length });
+  const preview = parsed.data.provider === "cnpj" && rt.cnpjPreview ? await rt.cnpjPreview(plan.units[0].payload) : null;
   return {
+    preview,
     params: parsed.data,
     queries: plan.units.length,
     regions: plan.regions,
     estimate,
     simulated: av.simulated,
+    free: av.free,
     requiresConfirmation: parsed.data.scope !== "cidade",
   };
 }
 
 export async function createDiscoveryJob(ctx: Ctx, raw: unknown, opts: { capUsd: number; confirmed: boolean }, rt: JobRuntime) {
   const est = await estimateDiscoveryJob(ctx, raw, rt);
-  if (!(opts.capUsd > 0) || opts.capUsd > 1000) throw new AppError("Informe um teto de orçamento entre US$ 0,01 e US$ 1.000.", "invalid");
+  // Dados abertos não têm custo por consulta: o teto fica em zero e nenhuma reserva é feita.
+  const capUsd = est.free ? 0 : opts.capUsd;
+  if (!est.free && (!(capUsd > 0) || capUsd > 1000)) throw new AppError("Informe um teto de orçamento entre US$ 0,01 e US$ 1.000.", "invalid");
   if (est.requiresConfirmation && !opts.confirmed) throw new AppError("Confirme a busca estadual/nacional antes de executar.", "invalid");
   await consumeLimit(ctx, "descoberta");
   const plan = await planDiscovery(est.params, rt.resolver);
@@ -93,7 +123,7 @@ export async function createDiscoveryJob(ctx: Ctx, raw: unknown, opts: { capUsd:
     const job = await q.query<{ id: string }>(
       `insert into jobs(account_id, kind, provider, params, estimate, budget_cap_usd, confirmed_at, created_by)
        values ($1, 'descoberta', $2, $3::jsonb, $4::jsonb, $5, $6, $7) returning id`,
-      [ctx.accountId, est.params.provider, JSON.stringify({ ...est.params, regions: est.regions, queries: est.queries }), JSON.stringify(est.estimate), opts.capUsd,
+      [ctx.accountId, est.params.provider, JSON.stringify({ ...est.params, regions: est.regions, queries: est.queries }), JSON.stringify(est.estimate), capUsd,
         opts.confirmed ? new Date().toISOString() : null, ctx.userId],
     );
     await insertUnits(q, job[0].id, ctx.accountId, plan.units.map((u) => ({ key: u.key, payload: u.payload })));
@@ -163,7 +193,7 @@ export async function controlJob(ctx: Ctx, jobId: string, action: "pausar" | "re
       await q.query("update jobs set status = 'pausado', pause_reason = 'Pausado pelo usuário', updated_at = now() where id = $1", [jobId]);
     } else if (action === "retomar") {
       if (job.status !== "pausado") throw new AppError("Só é possível retomar um job pausado", "conflict");
-      if (num(job.reserved_usd) >= num(job.budget_cap_usd)) throw new AppError("Teto atingido: amplie o orçamento para continuar.", "conflict");
+      if (num(job.budget_cap_usd) > 0 && num(job.reserved_usd) >= num(job.budget_cap_usd)) throw new AppError("Teto atingido: amplie o orçamento para continuar.", "conflict");
       await q.query("update jobs set status = 'aguardando', pause_reason = null, updated_at = now() where id = $1", [jobId]);
     } else if (action === "cancelar") {
       if (done) throw new AppError("Job já finalizado", "conflict");
