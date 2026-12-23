@@ -1,11 +1,14 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Download, Phone } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Phone, Target } from "lucide-react";
 import { requireCtx } from "@/lib/server/session";
 import { listLeads, parseFilters, STAGES, type LeadFilters } from "@/lib/server/leads";
 import { UFS } from "@/lib/domain/csv-import";
 import { Button, Card, EmptyState, Input, Label, PageHeader, Select, Badge } from "@/components/ui";
 import { BandBadge, SITE_LABEL, STAGE_LABELS, STATUS_LABEL, StatusBadge, WA_LABEL } from "@/components/labels";
 import { NewLeadButton } from "./new-lead";
+import { BulkDeleteButton } from "./bulk-delete";
+
+const PAGE_SIZES = [10, 25, 50, 100, 250, 500];
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
@@ -40,21 +43,35 @@ export default async function LeadsPage({ searchParams }: { searchParams: SP }) 
   const { total, rows } = await listLeads(ctx, f);
   const pages = Math.max(1, Math.ceil(total / f.pageSize));
   const exportQs = qs(f, { page: undefined });
+  // Filtros atuais como objeto simples, para a exclusão em lote repetir exatamente a mesma busca no servidor.
+  const search = Object.fromEntries(new URLSearchParams(qs(f, {}).slice(1)));
 
 
   return (
     <>
       <PageHeader
         title="Leads"
-        description={`${total.toLocaleString("pt-BR")} resultado(s) com os filtros atuais.`}
+        description={`${total.toLocaleString("pt-BR")} resultado(s) com os filtros atuais${f.chances ? ", ordenados por mais chances de fechar" : ""}.`}
         actions={
           <>
+            <BulkDeleteButton search={search} onPage={rows.length} total={total} />
             <Button asChild size="md"><a href={`/api/export${exportQs ? exportQs + "&" : "?"}format=csv`}><Download /> CSV</a></Button>
             <Button asChild size="md"><a href={`/api/export${exportQs ? exportQs + "&" : "?"}format=xlsx`}><Download /> XLSX</a></Button>
             <NewLeadButton />
           </>
         }
       />
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {f.chances ? (
+          <>
+            <Button asChild size="md" variant="primary"><Link href={`/leads${qs(f, { chances: undefined, page: 1 })}`}><Target /> Mais chances de fechar · ligado</Link></Button>
+            <span className="text-[12.5px] text-muted">Só contatáveis em aberto (sem “Não contatar”, fechados ou perdidos), com telefone, Instagram ou e-mail. Maior score primeiro; empate: quem já avançou no funil.</span>
+          </>
+        ) : (
+          <Button asChild size="md"><Link href={`/leads${qs(f, { chances: "1", page: 1 })}`}><Target /> Mais chances de fechar</Link></Button>
+        )}
+      </div>
 
       <Card className="mb-4 p-3">
         <form method="get" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -130,6 +147,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: SP }) 
               <option value="sim">Somente “Não contatar”</option>
             </Select>
           </div>
+          <div>
+            <Label htmlFor="pageSize">Mostrar por página</Label>
+            <Select id="pageSize" name="pageSize" defaultValue={String(f.pageSize)}>
+              {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+            </Select>
+          </div>
+          {f.chances ? <input type="hidden" name="chances" value="1" /> : null}
           <input type="hidden" name="sort" value={f.sort} />
           <input type="hidden" name="dir" value={f.dir} />
           <div className="col-span-2 flex items-end gap-2 sm:col-span-3 lg:col-span-6">
@@ -202,7 +226,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: SP }) 
               ))}
             </ul>
             <div className="flex items-center justify-between border-t border-border px-3 py-2 text-[12.5px] text-muted">
-              <span className="tabular">Página {f.page} de {pages}</span>
+              <span className="tabular">
+                Página {f.page} de {pages} · mostrando {rows.length.toLocaleString("pt-BR")} de {total.toLocaleString("pt-BR")}
+              </span>
               <div className="flex gap-2">
                 {f.page > 1 ? <Button asChild size="sm"><Link href={`/leads${qs(f, { page: f.page - 1 })}`}>Anterior</Link></Button> : null}
                 {f.page < pages ? <Button asChild size="sm"><Link href={`/leads${qs(f, { page: f.page + 1 })}`}>Próxima</Link></Button> : null}

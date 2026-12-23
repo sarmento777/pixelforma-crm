@@ -68,7 +68,9 @@ describe("CNPJ: índice local", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "cnpj-"));
     const dest = path.join(dir, "indice.ndjson.gz");
     const z = (n: string) => path.join(CNPJ_FIXTURES, n);
-    const res = await buildIndex({ estabelecimentos: [z("Estabelecimentos0.zip")], empresas: [z("Empresas0.zip")], municipios: z("Municipios.zip"), ibge: IBGE_TEST, since: "20260601", dest });
+    const msgs: string[] = [];
+    const res = await buildIndex({ estabelecimentos: [z("Estabelecimentos0.zip")], empresas: [z("Empresas0.zip")], municipios: z("Municipios.zip"), ibge: IBGE_TEST, since: "20260601", dest, onProgress: (m) => msgs.push(m) });
+    expect(msgs).toContain("Lendo estabelecimentos (1/1)");
     expect(res).toEqual({ records: 5, ibgeMatched: 5 });
     const all = await searchIndex(dest, { cnaes: ["5611203"], includeSecondary: false, since: "20260601", uf: "RS", cityIbge: "4310207" }, 10);
     expect(all.records.map((r) => r.n)).toEqual(["Fulano de Tal", "Açaí da Praça", "Brasa Nova Burger"]);

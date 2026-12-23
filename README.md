@@ -115,6 +115,12 @@ tests/                    testes (tests/db usa Postgres real com RLS)
 
 ---
 
+## Lista de leads: mais chances, limite e exclusão em lote
+
+- **Mais chances de fechar** (botão acima dos filtros, `chances=1`): mostra só leads contatáveis em aberto (sem “Não contatar”, fora de *Fechado* e *Perdido*, score > 0 e com telefone, Instagram ou e-mail). Ordena por score; no empate, quem está mais avançado no funil (proposta, reunião, respondeu, contatado), depois quem tem telefone e mais avaliações. A exportação CSV/XLSX segue o mesmo filtro e ordem.
+- **Mostrar por página**: 10, 25, 50, 100, 250 ou 500.
+- **Excluir…**: apaga os leads da página visível ou todos os do filtro atual (até 20.000), com confirmação digitando EXCLUIR. O servidor refaz a busca e só apaga se a quantidade for a mesma que estava na tela. Histórico e mensagens vão junto; o registro de “Não contatar” continua bloqueando quem voltar.
+
 ## Descoberta pelo Overture Maps (gratuita)
 
 O [Overture Maps](https://overturemaps.org) publica todo mês uma base aberta com mais de 60 milhões de lugares (nome, categoria, endereço, telefone, site e redes sociais). O CRM lê essa base direto dos arquivos públicos, sem chave e sem custo:
@@ -219,7 +225,7 @@ Os leads são empresas, mas telefones, nomes de sócios em razões sociais, aval
 
 ## O que foi testado
 
-`tests/` (110 testes) cobre:
+`tests/` (117 testes) cobre:
 
 - Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
 - Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`; proteção contra "zip bomb" e planilhas grandes demais.

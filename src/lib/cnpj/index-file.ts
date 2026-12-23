@@ -95,9 +95,14 @@ export async function buildIndex(input: BuildInput): Promise<BuildResult> {
   out1.pipe(file1);
   const needName = new Set<string>();
   let kept = 0;
+  // Sinal de vida a cada 500 mil linhas: a tela mostra o andamento e não acha que travou.
+  const mi = (n: number) => (n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
   for (const [k, zip] of input.estabelecimentos.entries()) {
-    input.onProgress?.(`Lendo estabelecimentos (${k + 1}/${input.estabelecimentos.length})`);
+    const label = `Lendo estabelecimentos (${k + 1}/${input.estabelecimentos.length})`;
+    input.onProgress?.(label);
+    let n = 0;
     for await (const line of lines(await openZipEntry(zip))) {
+      if (++n % 500_000 === 0) input.onProgress?.(`${label} · ${mi(n)} mi de linhas · ${kept.toLocaleString("pt-BR")} empresas recentes até agora`);
       // ~55% das linhas são de empresas baixadas/inaptas e a maioria é antiga: descarta sem dividir a linha.
       if (line.charCodeAt(0) === 34) {
         const sit = quickField(line, 5);
@@ -117,8 +122,11 @@ export async function buildIndex(input: BuildInput): Promise<BuildResult> {
 
   const razao = new Map<string, string>();
   for (const [k, zip] of input.empresas.entries()) {
-    input.onProgress?.(`Lendo razões sociais (${k + 1}/${input.empresas.length})`);
+    const label = `Lendo razões sociais (${k + 1}/${input.empresas.length})`;
+    input.onProgress?.(label);
+    let n = 0;
     for await (const line of lines(await openZipEntry(zip))) {
+      if (++n % 1_000_000 === 0) input.onProgress?.(`${label} · ${mi(n)} mi de linhas`);
       const semi = line.indexOf(";");
       const basico = line.slice(0, semi).replace(/"/g, "");
       if (!needName.has(basico)) continue;

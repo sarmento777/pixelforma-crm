@@ -89,6 +89,12 @@ export async function deleteLeadAction(id: string) {
   return r;
 }
 
+export async function deleteLeadsAction(search: Record<string, string>, scope: "pagina" | "filtro", expected: number) {
+  const ctx = await requireCtx();
+  if (scope !== "pagina" && scope !== "filtro") return { ok: false as const, error: "Escolha o que excluir." };
+  return run(() => leads.deleteLeadsByFilter(ctx, leads.parseFilters(search), scope, Number(expected)), ["/leads", "/", "/pipeline"]);
+}
+
 export async function setConsentAction(id: string, consent: "autorizado" | "recusado" | "nao_registrada", note: string | null, confirmChannel: boolean) {
   const ctx = await requireCtx();
   return run(() => leads.setWhatsappConsent(ctx, id, consent, note, confirmChannel), [`/leads/${id}`]);
