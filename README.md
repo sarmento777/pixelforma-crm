@@ -1,243 +1,249 @@
 # PixelForma® CRM
 
-CRM de prospecção da PixelForma para negócios locais (início: hamburguerias). Descobre ou importa leads, calcula um score de oportunidade explicável, gera abordagens específicas com IA, abre o canal e acompanha o contato até o fechamento.
+Prospecting CRM built by PixelForma for local businesses in Brazil (starting with burger restaurants). It discovers or imports leads, computes an explainable opportunity score, drafts tailored outreach messages with AI, opens the contact channel and tracks every lead until the deal closes.
 
-Jornada: **região ou CSV → revisar leads → entender o score → gerar/editar abordagem → abrir o canal → registrar resultado → agendar follow-up.**
+Journey: **region or spreadsheet → review leads → understand the score → generate/edit outreach → open the channel → log the outcome → schedule a follow-up.**
+
+> The app's interface is in Brazilian Portuguese because it targets Brazilian businesses. Screen and button names below are quoted as they appear in the app (e.g. *Descoberta* = Discovery, *Leads*, *Importar leads* = Import leads).
 
 ---
 
-## Início rápido (modo local, sem nenhuma credencial)
+## Quick start (local mode, no credentials needed)
 
 ```bash
 npm install
 npm run dev            # http://localhost:3000
 ```
 
-Sem `DATABASE_URL`, o app sobe em **modo local**:
+Without `DATABASE_URL` the app starts in **local mode**:
 
-- Postgres embutido (**PGlite**, Postgres real em WASM) em `.data/pglite`, com as mesmas migrations e políticas RLS da produção.
-- Duas contas demo fictícias (A e B) para conferir o isolamento.
-- Seed fictício (nomes, telefones e avaliações inventados, marcados como `[SIMULADO]`).
-- Provedor de descoberta **simulado** e gerador de mensagens **simulado** — sinalizados na interface como “Simulado/Resposta simulada”. Custos exibidos são simulados.
+- Embedded Postgres (**PGlite**, real Postgres compiled to WASM) in `.data/pglite`, with the same migrations and RLS policies as production.
+- Two fictitious demo accounts (A and B) to verify tenant isolation.
+- Fictitious seed data (made-up names, phones and ratings, tagged `[SIMULADO]`).
+- A **simulated** discovery provider and a **simulated** message generator, both flagged in the UI as “Simulado / Resposta simulada”. Displayed costs are simulated.
 
-Para zerar: apague `.data/`.
+To reset: delete `.data/`.
 
-## Usar no seu PC com leads reais
+## Using it on your own computer with real leads
 
-O modo local também serve para trabalhar de verdade, com os dados guardados só no seu computador.
+Local mode also works for real use, with all data kept only on your machine.
 
-1. Instale o [Node.js 22 LTS](https://nodejs.org).
-2. Inicie com o atalho:
-   - **Windows:** dois cliques em `scripts\iniciar-crm.bat`.
+1. Install [Node.js 22 LTS](https://nodejs.org).
+2. Start it with the launcher:
+   - **Windows:** double-click `scripts\iniciar-crm.bat`.
    - **macOS/Linux:** `./scripts/iniciar-crm.sh`.
 
-   Na primeira vez, ele cria o `.env.local` com `LOCAL_SEED=false` (sem leads fictícios), `LOCAL_DATA_DIR=.data/real` e um `LOCAL_SESSION_SECRET` gerado na hora. Depois instala as dependências, inicia o app e abre http://localhost:3000. Um `.env.local` existente nunca é sobrescrito. Deixe a janela aberta enquanto usa; feche para parar.
-3. Entre com a **Conta Demo A**. Ela começa vazia.
-4. Traga os leads:
-   - **Importar lista:** preencha `exemplos/modelo-leads.csv` no Excel e envie o **próprio arquivo .xlsx** em *Importar leads* (até 5 MB). Não precisa salvar como CSV. A primeira planilha é lida; fórmulas entram com o valor calculado. Também aceita CSV (vírgula ou ponto e vírgula, Excel ou Google Sheets). As colunas já são reconhecidas.
-     - **Antes de digitar telefones e códigos** (ex.: código IBGE, ID externo), selecione as colunas e formate como **Texto**. Se o Excel guardar um número, zeros à esquerda se perdem (ex.: `00123` vira `123`). Números com vírgula (ex.: nota `4,6`) são lidos normalmente.
-   - **Cadastro manual:** Leads → Novo lead.
-   - **Descoberta automática gratuita (Overture Maps):** em *Descoberta*, escolha “Overture Maps”, a UF e a cidade (ou o estado inteiro) e clique em *Iniciar descoberta*. Não precisa de chave nem tem custo (ver “Descoberta pelo Overture Maps”).
-   - **Empresas recém-abertas no Brasil inteiro (CNPJ da Receita):** em *Descoberta*, quadro “Base do CNPJ”, clique em *Baixar base do CNPJ* (uma vez). Depois escolha o provedor “Receita Federal — novas empresas”, a atividade (CNAE), o período e a região (ver “Novas empresas pelo CNPJ”).
-   - **Google Places:** exige chave e permissões (ver “Configurar Google Places”).
-5. **IA de verdade (opcional):** no `.env.local`, troque `# ANTHROPIC_API_KEY=sk-ant-...` por `ANTHROPIC_API_KEY=sua-chave` e reinicie. Sem a chave, a geração continua simulada e sinalizada na tela.
-   - Se aparecer `SELF_SIGNED_CERT_IN_CHAIN`, um antivírus (ex.: Kaspersky) está inspecionando o HTTPS. O `iniciar-crm.bat` já inicia o Node com `--use-system-ca` (Node 22.15+), para ele confiar nos mesmos certificados que o Windows e o navegador. Se continuar, atualize o Node ou adicione `api.anthropic.com` às exclusões de verificação de conexões seguras do antivírus. Nunca use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
-6. **Backup:** copie a pasta `.data/real` de vez em quando. Apagá-la apaga seus leads.
+   On first run it creates `.env.local` with `LOCAL_SEED=false` (no fictitious leads), `LOCAL_DATA_DIR=.data/real` and a freshly generated `LOCAL_SESSION_SECRET`. It then installs dependencies, starts the app and opens http://localhost:3000. An existing `.env.local` is never overwritten. Keep the window open while you use the app; close it to stop.
+3. Sign in with **Conta Demo A** (Demo account A). It starts empty.
+4. Bring in leads:
+   - **Import a list:** fill in `exemplos/modelo-leads.csv` in Excel and upload **the .xlsx file itself** under *Importar leads* (up to 5 MB). No need to save as CSV. The first sheet is read; formulas come in as their computed values. CSV also works (comma or semicolon, from Excel or Google Sheets). Columns are recognized automatically.
+     - **Before typing phones and codes** (e.g. IBGE city code, external ID), select those columns and format them as **Text**. If Excel stores them as numbers, leading zeros are lost (`00123` becomes `123`). Decimal commas (e.g. rating `4,6`) are read correctly.
+   - **Manual entry:** *Leads → Novo lead*.
+   - **Free automatic discovery (Overture Maps):** in *Descoberta*, pick “Overture Maps”, the state and the city (or the whole state) and click *Iniciar descoberta*. No key and no cost (see “Discovery with Overture Maps”).
+   - **Newly opened companies across Brazil (federal CNPJ registry):** in *Descoberta*, “Base do CNPJ” panel, click *Baixar base do CNPJ* once. Then choose the provider “Receita Federal — novas empresas”, the activity (CNAE code), the period and the region (see “New companies from the CNPJ registry”).
+   - **Google Places:** requires an API key and permissions (see “Setting up Google Places”).
+5. **Real AI (optional):** in `.env.local`, replace `# ANTHROPIC_API_KEY=sk-ant-...` with `ANTHROPIC_API_KEY=your-key` and restart. Without a key, generation stays simulated and is flagged in the UI.
+   - If you see `SELF_SIGNED_CERT_IN_CHAIN`, an antivirus (e.g. Kaspersky) is inspecting HTTPS traffic. The launcher already starts Node with `--use-system-ca` (Node 22.15+), so Node trusts the same certificates as Windows and the browser. If it persists, update Node or add `api.anthropic.com` to the antivirus' encrypted-connection scanning exclusions. Never use `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+6. **Backup:** copy the `.data/real` folder from time to time. Deleting it deletes your leads.
 
-O `.env.local` e a pasta `.data/` estão no `.gitignore`; um teste do CI falha se algum arquivo versionado contiver um segredo de sessão preenchido ou uma chave `sk-ant-`.
+`.env.local` and `.data/` are git-ignored; a CI test fails if any tracked file contains a filled-in session secret or an `sk-ant-` key.
 
-## Verificações
+## Checks
 
 ```bash
 npm run lint
 npm run typecheck
-npm test               # Vitest: domínio + Postgres real (PGlite) com RLS
+npm test               # Vitest: domain logic + real Postgres (PGlite) with RLS
 npm run build
-# Demonstração ponta a ponta em navegador real (opcional):
-npm start -- -p 3100 & node scripts/e2e-local.mjs   # requer Chrome (CHROME_PATH)
+# Optional end-to-end run in a real browser:
+npm start -- -p 3100 & node scripts/e2e-local.mjs   # requires Chrome (CHROME_PATH)
 ```
 
 ---
 
-## Arquitetura
+## Architecture
 
-| Camada | Escolha |
+| Layer | Choice |
 |---|---|
-| Web | Next.js 16 (App Router, Server Actions), TypeScript, Tailwind 4, componentes no estilo shadcn/ui em `src/components` |
-| Dados | Supabase Postgres via `DATABASE_URL` (pooler, modo transação). Local/testes: PGlite |
-| Auth | Supabase Auth (e-mail/senha). Local: contas demo com cookie assinado (HMAC) |
-| Isolamento | **Toda** consulta de usuário roda numa transação com `set local role authenticated` + `request.jwt.claims` → o RLS do Postgres se aplica. Além disso, cada query filtra `account_id` |
-| Fila | Postgres (`job_units` + `FOR UPDATE SKIP LOCKED`) |
-| IA | Anthropic Messages API com saída estruturada (tool use) e validação no backend |
-| Descoberta | Google Places API (New) — Text Search com máscara de campos; provedor simulado no modo local |
-| Regiões | API de localidades do IBGE (com lista reduzida embutida para uso offline) |
+| Web | Next.js 16 (App Router, Server Actions), TypeScript, Tailwind 4, shadcn/ui-style components in `src/components` |
+| Data | Supabase Postgres via `DATABASE_URL` (pooler, transaction mode). Local/tests: PGlite |
+| Auth | Supabase Auth (email/password). Local: demo accounts with an HMAC-signed cookie |
+| Isolation | **Every** user query runs in a transaction with `set local role authenticated` + `request.jwt.claims`, so Postgres RLS applies. On top of that, every query filters by `account_id` |
+| Queue | Postgres (`job_units` + `FOR UPDATE SKIP LOCKED`) |
+| AI | Anthropic Messages API with structured output (tool use) and server-side validation |
+| Discovery | Google Places API (New) Text Search with field masks; Overture Maps open data; CNPJ open data (local mode); simulated provider in local mode |
+| Regions | IBGE localities API (with a small built-in list for offline use) |
 
-Pastas principais:
+Main folders:
 
 ```
-supabase/migrations/      schema + RLS (fonte única para produção, local e testes)
-db/local/                 shim mínimo do Supabase (roles + auth.uid()) só para PGlite
-prompts/abordagem.v1.md   prompt de sistema da IA (editável)
-src/lib/domain/           regras puras: score, telefone, CSV, exportação, SSRF, preços, proveniência
-src/lib/ai/               fatos com IDs, validação, geração (Anthropic e simulada)
-src/lib/providers/        Places (real e simulado), IBGE
-src/lib/queue/            worker da fila, provedores habilitados
-src/lib/server/           serviços (leads, importação, mensagens, contato, jobs, limites)
-src/app/                  páginas, Server Actions e rotas de API
-tests/                    testes (tests/db usa Postgres real com RLS)
+supabase/migrations/      schema + RLS (single source for production, local mode and tests)
+db/local/                 minimal Supabase shim (roles + auth.uid()) for PGlite only
+prompts/abordagem.v1.md   AI system prompt (editable)
+src/lib/domain/           pure rules: score, phone, CSV, export, SSRF, pricing, provenance
+src/lib/ai/               facts with IDs, validation, generation (Anthropic and simulated)
+src/lib/providers/        Places (real and simulated), Overture Maps, IBGE
+src/lib/cnpj/             CNPJ open data: zip reading, WebDAV download, local index, monthly refresh
+src/lib/queue/            queue worker, enabled providers
+src/lib/server/           services (leads, imports, messages, contact, jobs, limits)
+src/app/                  pages, Server Actions and API routes
+tests/                    tests (tests/db uses real Postgres with RLS)
 ```
 
-### Tabelas
+### Tables
 
-`accounts`, `account_members`, `account_settings` (pesos/faixas/preferências/orçamento), `leads` (com `field_sources` = proveniência por campo e `manual_overrides`), `dnc_registry` (oposição persistente), `lead_evidence`, `message_versions`, `interactions` (histórico), `jobs`, `job_units`, `provider_calls`, `imports`, `import_rows`, `usage_counters`. Todas com RLS (`is_member(account_id)`); `anon` não tem privilégio nenhum. Não há arquivos persistidos (CSV é processado em memória e exportações são geradas sob demanda), portanto **não há buckets de Storage nem políticas de Storage**.
-
----
-
-## Decisões que afetam funcionamento, custo ou deploy
-
-1. **Fila no próprio Postgres, sem serviço extra.** Unidades de trabalho com lease (`locked_until`), `SKIP LOCKED`, tentativas, backoff exponencial com *full jitter* e respeito a `Retry-After`. Checkpoint por página do Text Search na mesma transação dos leads; `upsert` por `(conta, provedor, ID externo)` → retomar não duplica.
-2. **Consumidor da fila acionado de três formas:** (a) `after()` logo após criar/retomar um job (processa ~25 s); (b) a tela do job chama `/api/jobs/:id?avancar=1` a cada 3 s enquanto aberta (só unidades da conta do usuário); (c) **Vercel Cron** em `/api/queue/run` (protegido por `CRON_SECRET`). O estado fica no banco, então o progresso independe da aba.
-3. **Cron e plano da Vercel.** No **Hobby**, cron roda no máximo 1×/dia (expressões mais frequentes falham no deploy), por isso o `vercel.json` vem com `17 6 * * *`. No **Pro**, troque para `*/2 * * * *` para jobs longos (estado/Brasil) avançarem sem aba aberta. Alternativas no Hobby: Vercel Schedules (verifique a frequência disponível no seu plano) ou um agendador externo chamando `/api/queue/run` com o header `Authorization: Bearer $CRON_SECRET`.
-4. **Orçamento atômico.** Antes de cada requisição paga: `update jobs set reserved_usd = reserved_usd + custo where reserved_usd + custo <= budget_cap_usd` — e uma `CHECK` no banco impede reservar acima do teto mesmo com escrita direta. Ao não conseguir reservar, o job **pausa** e pede confirmação para ampliar o teto. Reservas não são devolvidas (conservador).
-5. **Chamadas de resultado incerto.** Cada chamada externa é gravada como `pendente` **antes** de sair. Falha de rede ou processo interrompido → `incerto` e **contada no gasto** (pode ter sido cobrada). A estimativa inclui folga para retentativas.
-6. **Text Search Enterprise em vez de Pro + Place Details por lead.** Telefone, site, nota e nº de avaliações exigem SKU Enterprise. Uma página do Text Search Enterprise (até 20 lugares) custa US$ 0,035 → ~US$ 0,00175/lead; Place Details por lead custaria ≥ US$ 0,018. Avaliações (Atmosphere) ficam **sob demanda** na ficha. Preços em `src/lib/domain/pricing.ts`, tabela consultada em **2026-12-21** (o SKU de Place Details Enterprise + Atmosphere está marcado como *não verificado*).
-7. **Cota gratuita é hipótese explícita** e não é descontada da estimativa.
-8. **Limite de 60 resultados** por consulta é tratado como sinal de cobertura parcial: a unidade fica como “limite” e é subdividida por subdistritos/distritos do IBGE quando existirem (senão, marcada como parcial).
-9. **IA no servidor, com fatos identificados.** Cada fato recebe um ID (`fato:nota`, `ev:2`); a saída precisa citar IDs existentes. Validação no backend: formato (Zod), limite por canal (WhatsApp ≤ 400; Instagram ≤ 300; ligação 50–110 palavras), sem links, sem pedido de reunião, sem promessas, saudação com o nome do negócio, pergunta final, “recorrente” só com ≥ 2 evidências. Uma retentativa com o motivo da reprovação; depois, estado `erro`. Sem fatos suficientes, **não chama o modelo** e retorna “Dados insuficientes” com o dado que falta.
-10. **Reuso de geração** por hash de (fatos, canal, tom, versão do prompt, modelo). “Regenerar” cria nova versão; edição manual cria versão `editado` com `parent_id`.
-11. **WhatsApp exige autorização registrada.** Celular válido marca WhatsApp como *provável*; confirmação do canal e autorização de contato são campos separados. `wa.me` só abre com autorização registrada.
-12. **“Não contatar” persistente.** Ao marcar, as chaves do lead (telefone E.164, provedor+ID externo, nome+cidade+endereço) vão para `dnc_registry`; um trigger reaplica a marcação em inserções/atualizações — inclusive reimportação e atualização do provedor — e impede desmarcar sem limpar o registro.
-13. **Correções manuais prevalecem.** Campos editados entram em `manual_overrides`; upserts do provedor e mesclas de CSV não os sobrescrevem.
-14. **Retenção por campo.** O `place_id` fica; localização expira em `PLACES_RETENTION_LOCATION_DAYS`; demais conteúdos só são gravados se `retencao` estiver autorizado e `PLACES_RETENTION_CONTENT_DAYS > 0`. O worker apaga campos vencidos a cada execução (correções manuais ficam). Não há TTL genérico da resposta inteira.
-15. **Exportação**: todos os resultados do filtro (até 20 mil), campos sem permissão `exportacao` saem como `[não exportável]`, e valores que começam com `= + - @` (e variantes) recebem apóstrofo (CSV injection). No XLSX os valores são gravados como texto literal.
-16. **Overture Maps como fonte gratuita de descoberta.** Dados abertos (CDLA-Permissive-2.0 / Apache-2.0) que podem ser guardados, usados no score, na IA e exportados, sem expiração (`field_sources.source = "overture"`). Não trazem nota, avaliações nem horário: esses campos ficam sem registro (desconhecidos, não “ausentes”), por isso o score desses leads tende a ser menor. Detalhes em “Descoberta pelo Overture Maps”.
-17. **CNPJ só no modo local, com índice próprio em vez de banco.** A base da Receita tem dezenas de GB descompactada; o CRM lê os .zip em fluxo (sem descompactar no disco), guarda só as empresas ativas recentes num NDJSON compactado e apaga os .zip. Busca = uma varredura do índice (segundos), com cache da prévia. No Supabase/Vercel o provedor fica desligado (`CNPJ_ENABLED`).
+`accounts`, `account_members`, `account_settings` (score weights/bands, preferences, budget), `leads` (with `field_sources` = per-field provenance, and `manual_overrides`), `dnc_registry` (persistent do-not-contact), `lead_evidence`, `message_versions`, `interactions` (history), `jobs`, `job_units`, `provider_calls`, `imports`, `import_rows`, `usage_counters`. All have RLS (`is_member(account_id)`); `anon` has no privileges at all. No files are persisted (uploads are processed in memory and exports are generated on demand), so **there are no Storage buckets or Storage policies**.
 
 ---
 
-## Lista de leads: mais chances, limite e exclusão em lote
+## Decisions that affect behavior, cost or deployment
 
-- **Mais chances de fechar** (botão acima dos filtros, `chances=1`): mostra só leads contatáveis em aberto (sem “Não contatar”, fora de *Fechado* e *Perdido*, score > 0 e com telefone, Instagram ou e-mail). Ordena por score; no empate, quem está mais avançado no funil (proposta, reunião, respondeu, contatado), depois quem tem telefone e mais avaliações. A exportação CSV/XLSX segue o mesmo filtro e ordem.
-- **Mostrar por página**: 10, 25, 50, 100, 250 ou 500.
-- **Excluir…**: apaga os leads da página visível ou todos os do filtro atual (até 20.000), com confirmação digitando EXCLUIR. O servidor refaz a busca e só apaga se a quantidade for a mesma que estava na tela. Histórico e mensagens vão junto; o registro de “Não contatar” continua bloqueando quem voltar.
+1. **Queue inside Postgres, no extra service.** Work units with a lease (`locked_until`), `SKIP LOCKED`, attempts, exponential backoff with *full jitter* and `Retry-After` support. Checkpoints per Text Search page are written in the same transaction as the leads; upserts by `(account, provider, external ID)` mean resuming never duplicates.
+2. **The queue consumer is triggered three ways:** (a) `after()` right after a job is created/resumed (processes for ~25 s); (b) the job screen calls `/api/jobs/:id?avancar=1` every 3 s while open (only the user's own account units); (c) **Vercel Cron** on `/api/queue/run` (protected by `CRON_SECRET`). State lives in the database, so progress does not depend on an open tab.
+3. **Cron and Vercel plan.** On **Hobby**, cron runs at most once a day (more frequent expressions fail at deploy time), so `vercel.json` ships with `17 6 * * *`. On **Pro**, switch to `*/2 * * * *` so long jobs (state/nationwide) progress without an open tab. Hobby alternatives: Vercel Schedules (check the frequency your plan allows) or an external scheduler calling `/api/queue/run` with `Authorization: Bearer $CRON_SECRET`.
+4. **Atomic budget.** Before each paid request: `update jobs set reserved_usd = reserved_usd + cost where reserved_usd + cost <= budget_cap_usd`, and a database `CHECK` prevents reserving above the cap even with direct writes. When a reservation fails, the job **pauses** and asks for confirmation to raise the cap. Reservations are not refunded (conservative).
+5. **Calls with an uncertain outcome.** Every external call is recorded as `pendente` **before** it is sent. A network failure or killed process makes it `incerto`, and it is **counted as spent** (it may have been billed). Estimates include headroom for retries.
+6. **Text Search Enterprise instead of Pro + Place Details per lead.** Phone, website, rating and review count require the Enterprise SKU. One Text Search Enterprise page (up to 20 places) costs US$ 0.035 → ~US$ 0.00175 per lead; Place Details per lead would cost ≥ US$ 0.018. Reviews (Atmosphere) are loaded **on demand** on the lead page. Prices live in `src/lib/domain/pricing.ts`, from the price table checked on **2026-12-21** (the Place Details Enterprise + Atmosphere SKU is marked *unverified*).
+7. **The free tier is an explicit assumption** and is not subtracted from estimates.
+8. **The 60-result cap** per query is treated as a sign of partial coverage: the unit is marked “limite” and split into IBGE subdistricts/districts when available (otherwise marked partial).
+9. **AI on the server, with identified facts.** Each fact gets an ID (`fato:nota`, `ev:2`); the output must cite existing IDs. Server-side validation: shape (Zod), per-channel limits (WhatsApp ≤ 400 chars; Instagram ≤ 300; phone script 50–110 words), no links, no meeting requests, no promises, greeting with the business name, closing question, “recurring” only with ≥ 2 pieces of evidence. One retry with the rejection reason, then state `erro`. Without enough facts the model is **not called** and the app returns “Dados insuficientes” (insufficient data) naming what is missing.
+10. **Generation reuse** by hash of (facts, channel, tone, prompt version, model). “Regenerar” creates a new version; a manual edit creates an `editado` version with `parent_id`.
+11. **WhatsApp requires recorded consent.** A valid mobile number only marks WhatsApp as *probable*; channel confirmation and contact consent are separate fields. `wa.me` only opens with recorded consent.
+12. **Persistent “do not contact”.** When set, the lead's keys (E.164 phone, provider + external ID, name + city + address) go to `dnc_registry`; a trigger re-applies the flag on inserts/updates — including re-imports and provider refreshes — and prevents clearing it without clearing the registry.
+13. **Manual corrections win.** Edited fields go into `manual_overrides`; provider upserts and CSV merges never overwrite them.
+14. **Per-field retention.** The `place_id` is kept; location expires after `PLACES_RETENTION_LOCATION_DAYS`; other content is only stored if `retencao` is authorized and `PLACES_RETENTION_CONTENT_DAYS > 0`. The worker deletes expired fields on every run (manual corrections stay). There is no generic TTL for the whole response.
+15. **Export:** every result of the current filter (up to 20,000); fields without `exportacao` permission come out as `[não exportável]`, and values starting with `= + - @` (and variants) get an apostrophe (CSV injection). In XLSX, values are written as literal text.
+16. **Overture Maps as a free discovery source.** Open data (CDLA-Permissive-2.0 / Apache-2.0) that may be stored, scored, sent to the AI and exported, with no expiry (`field_sources.source = "overture"`). It has no rating, review count or opening hours: those fields stay unrecorded (unknown, not “absent”), so these leads tend to score lower. Details in “Discovery with Overture Maps”.
+17. **CNPJ data in local mode only, with its own index instead of the database.** The federal registry is tens of GB uncompressed; the CRM streams the .zip files (no extraction to disk), keeps only recent active companies in a compressed NDJSON file and deletes the .zip files. A search is one scan of the index (seconds), with a cached preview. On Supabase/Vercel the provider is off (`CNPJ_ENABLED`).
 
-## Descoberta pelo Overture Maps (gratuita)
+---
 
-O [Overture Maps](https://overturemaps.org) publica todo mês uma base aberta com mais de 60 milhões de lugares (nome, categoria, endereço, telefone, site e redes sociais). O CRM lê essa base direto dos arquivos públicos, sem chave e sem custo:
+## Lead list: best chances, page size and bulk delete
 
-1. O catálogo STAC (`stac.overturemaps.org`) informa a versão mais recente e o retângulo de cada arquivo GeoParquet.
-2. Do contorno oficial do município (API de malhas do IBGE) sai o retângulo da busca.
-3. Só os rodapés dos arquivos que cruzam esse retângulo são lidos (requisições `Range`); as estatísticas de `bbox` de cada grupo de linhas apontam quais grupos baixar. O CRM recusa respostas que não sejam parciais (206), para nunca baixar um arquivo inteiro.
-4. Cada lugar passa por: dentro do polígono do município, confiança ≥ `OVERTURE_MIN_CONFIDENCE` (padrão 0,5), não fechado permanentemente e compatível com o termo (categoria `burger` etc. ou, por nome, só se a categoria for de comida, para não pegar “Novo Hamburgo Imóveis”).
-5. O plano (grupos a ler) fica no checkpoint da unidade; cada grupo é gravado na mesma transação do checkpoint. A unidade devolve a vez à fila a cada ~15 s, então pausar, cancelar e retomar funcionam e nada é duplicado (`upsert` por `overture` + ID GERS).
+- **Mais chances de fechar** (“most likely to close”, button above the filters, `chances=1`): shows only open, contactable leads (not “do not contact”, not in the *Fechado*/*Perdido* won/lost stages, score > 0, with a phone, Instagram or email). Sorted by score; ties go to leads further along the pipeline (proposal, meeting, replied, contacted), then those with a phone and more reviews. CSV/XLSX export follows the same filter and order.
+- **Mostrar por página** (page size): 10, 25, 50, 100, 250 or 500.
+- **Excluir…** (delete): removes the leads on the visible page or every lead in the current filter (up to 20,000), confirmed by typing EXCLUIR. The server re-runs the query and only deletes if the count still matches what was on screen. History and messages go with them; the do-not-contact registry keeps blocking anyone who comes back.
 
-Escopos: **cidade** e **estado** (o estado pede confirmação; pode baixar algumas centenas de MB). **Brasil inteiro** fica desligado. Variáveis: `OVERTURE_ENABLED`, `OVERTURE_MIN_CONFIDENCE`, `OVERTURE_RELEASE` (fixar versão).
+## Discovery with Overture Maps (free)
 
-**Atribuição e licença.** Os dados são © Overture Maps Foundation, sob CDLA-Permissive-2.0 e Apache-2.0. Ao repassar uma exportação com esses leads, inclua essa atribuição. A LGPD continua valendo: telefone de MEI costuma ser pessoal, então use “Não contatar” e a base legal adequada.
+[Overture Maps](https://overturemaps.org) publishes a monthly open dataset with more than 60 million places (name, category, address, phone, website and social links). The CRM reads it straight from the public files, with no key and no cost:
 
-**Teste rápido no seu PC (não grava nada):** `npm run overture:testar -- 4310207 hamburgueria` mostra a versão, quantos MB foram baixados e os primeiros resultados para o código IBGE informado.
+1. The STAC catalog (`stac.overturemaps.org`) gives the latest release and the bounding box of each GeoParquet file.
+2. The official municipality boundary (IBGE mesh API) gives the search area.
+3. Only the footers of the files that intersect that area are read (HTTP `Range` requests); each row group's `bbox` statistics tell which groups to download. The CRM refuses non-partial responses (anything other than 206), so it never downloads a whole file by mistake.
+4. Each place must be inside the municipality polygon, have confidence ≥ `OVERTURE_MIN_CONFIDENCE` (default 0.5), not be permanently closed, and match the search term (category such as `burger`, or by name only when the category is food-related, so “Novo Hamburgo Imóveis” — a real-estate agency in the city of Novo Hamburgo — is not picked up).
+5. The plan (row groups to read) lives in the unit checkpoint; each group is written in the same transaction as the checkpoint. The unit yields back to the queue every ~15 s, so pause, cancel and resume work and nothing is duplicated (upsert by `overture` + GERS ID).
 
-## Novas empresas pelo CNPJ (gratuito, só no modo local)
+Scopes: **city** and **state** (state asks for confirmation; it may download a few hundred MB). **Nationwide** is disabled. Variables: `OVERTURE_ENABLED`, `OVERTURE_MIN_CONFIDENCE`, `OVERTURE_RELEASE` (pin a release).
 
-A Receita Federal publica todo mês os dados abertos do CNPJ (todas as empresas do Brasil). O CRM usa isso para achar **empresas abertas recentemente**, que em geral ainda não têm site.
+**Attribution and license.** Data © Overture Maps Foundation, under CDLA-Permissive-2.0 and Apache-2.0. When you pass on an export containing these leads, include that attribution. Brazil's data protection law (LGPD) still applies: a sole proprietor's (MEI) phone is often personal, so use “do not contact” and an appropriate legal basis.
 
-**Atualização e limpeza automáticas.** Na primeira vez, o usuário clica em *Baixar base do CNPJ* (cerca de 7 GB em dezembro de 2026: `Estabelecimentos*.zip`, `Empresas*.zip` e `Municipios.zip`). O CRM:
-1. descobre o mês mais recente no compartilhamento WebDAV público da Receita (`arquivos.receitafederal.gov.br`; endereço e token configuráveis em `CNPJ_WEBDAV_URL` e `CNPJ_SHARE_TOKEN`, porque a Receita já mudou isso em 2026);
-2. baixa os arquivos com retomada (`Range`): se o programa fechar, continua de onde parou;
-3. monta um **índice local** (`.data/cnpj/indice-AAAA-MM.ndjson.gz`) só com estabelecimentos **ativos** abertos nos últimos `CNPJ_JANELA_DIAS` dias (padrão 180), com nome (fantasia ou razão social **sem o CPF** do MEI), CNAE principal e secundários, endereço, município (relacionado ao código IBGE pelo nome), telefones e e-mail;
-4. **apaga os .zip** baixados e qualquer índice ou download de meses anteriores. Fica só o índice do mês atual (algumas centenas de MB).
+**Quick read-only test:** `npm run overture:testar -- 4310207 hamburgueria` prints the release, how many MB were downloaded and the first results for the given IBGE city code.
 
-**Outro disco.** Para guardar a base em outro disco (ex.: `D:`), crie `.data/cnpj-config.json` com `{"pasta": "D:\\PixelForma\\cnpj"}` ou use `CNPJ_DATA_DIR`. Ao começar a baixar na pasta nova, o CRM apaga a pasta padrão antiga (`.data/cnpj`). A pasta em uso aparece no quadro “Base do CNPJ”.
+## New companies from the CNPJ registry (free, local mode only)
 
-Depois disso, toda vez que a aba Descoberta abre, o CRM confere (no máximo a cada 6 h) se a Receita publicou um mês novo; se sim, baixa, troca o índice e apaga o antigo sozinho (`CNPJ_AUTO_ATUALIZAR=false` desliga). Também dá para rodar pelo terminal: `npm run cnpj:atualizar`.
+Brazil's federal revenue service (Receita Federal) publishes the CNPJ company registry as open data every month (every company in the country). The CRM uses it to find **recently opened companies**, which usually don't have a website yet.
 
-**Busca.** Provedor “Receita Federal — novas empresas”: grupo de atividade (lanchonetes e hamburguerias, restaurantes e pizzarias, delivery, bares, padarias, salões) ou códigos CNAE livres, “abertas nos últimos 30/60/90/180/365 dias”, cidade, estado ou **Brasil inteiro**, opção de incluir atividade secundária e um máximo de leads (os mais recentes primeiro). A revisão mostra quantas empresas casam antes de importar. A importação usa a mesma fila (checkpoint a cada 100, retomada, pausa) e o `upsert` por `cnpj` + CNPJ, então repetir não duplica; “Não contatar” e correções manuais valem como sempre.
+**Automatic refresh and cleanup.** The first time, the user clicks *Baixar base do CNPJ* (about 7 GB in December 2026: `Estabelecimentos*.zip`, `Empresas*.zip` and `Municipios.zip`). The CRM then:
+1. finds the latest month on Receita Federal's public WebDAV share (`arquivos.receitafederal.gov.br`; URL and token configurable through `CNPJ_WEBDAV_URL` and `CNPJ_SHARE_TOKEN`, because the agency already changed them in 2026);
+2. downloads the files with resume support (`Range`): if the app closes, it picks up where it stopped;
+3. builds a **local index** (`indice-YYYY-MM.ndjson.gz`) with only **active** establishments opened in the last `CNPJ_JANELA_DIAS` days (default 180): name (trade name, or legal name **without the owner's CPF** for sole proprietors), primary and secondary CNAE codes, address, municipality (matched to the IBGE code by name), phones and email;
+4. **deletes the downloaded .zip files** and any index or download from previous months. Only the current month's index remains (a few hundred MB).
 
-**O que entra no lead:** nome, endereço, bairro, cidade/UF/IBGE, telefone, e-mail, CNPJ, CNAE e data de abertura (`field_sources.source = "receita"`). Site, Instagram, nota e situação de funcionamento ficam **desconhecidos**. A data de abertura vira o fato `fato:abertura` para a IA (“empresa aberta em novembro de 2026, há 26 dias”), o que permite gerar a abordagem mesmo sem nota ou site.
+**Another drive.** To keep the data on another drive (e.g. `D:`), set the folder in the “Base do CNPJ” panel (*Pasta da base*), which writes `.data/cnpj-config.json` (`{"pasta": "D:\\PixelForma\\cnpj"}`), or use `CNPJ_DATA_DIR`. The CRM checks that it can write there before saving, and deletes the old default folder (`.data/cnpj`) when it starts downloading to the new one.
 
-**LGPD.** São dados públicos, mas telefone e e-mail de MEI costumam ser pessoais. A prospecção se apoia em legítimo interesse: identifique-se, ofereça a saída e use “Não contatar” para quem pedir. O CPF que aparece na razão social de MEI nunca é guardado.
+From then on, every time *Descoberta* opens, the CRM checks (at most every 6 h) whether a new month was published; if so it downloads it, swaps the index and deletes the old one on its own (`CNPJ_AUTO_ATUALIZAR=false` turns this off). The panel shows download progress and, while the index is built, the current file and how many million lines were read. It can also be run from the terminal: `npm run cnpj:atualizar`.
 
-## Configurar Supabase
+**Search.** Provider “Receita Federal — novas empresas”: preset activity groups (snack bars and burger places, restaurants and pizzerias, delivery, bars, bakeries, beauty salons) or free CNAE codes, “opened in the last 30/60/90/180/365 days”, city, state or **all of Brazil**, optional secondary activity, and a maximum number of leads (most recent first). The review step shows how many companies match before importing. Import uses the same queue (checkpoint every 100, resume, pause) and upserts by `cnpj` + CNPJ, so repeating a search never duplicates; “do not contact” and manual corrections apply as usual.
 
-1. Crie um projeto em supabase.com.
-2. Aplique as migrations:
-   - com a CLI: `supabase link --project-ref <ref>` e `supabase db push`; ou
-   - cole `supabase/migrations/*.sql` no SQL Editor (em ordem).
-   **Não** aplique `db/local/00_supabase_shim.sql` no Supabase (só serve ao PGlite).
-3. Auth → Providers: habilite *Email*. Em URL Configuration, cadastre `https://SEU-DOMINIO/auth/callback` como Redirect URL.
-4. Database → Connection string → **Transaction pooler** (porta 6543) → `DATABASE_URL`.
-5. Project Settings → API → `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-6. `SUPABASE_SERVICE_ROLE_KEY` **não é usada**. Rotinas internas (fila, bootstrap de conta) usam a conexão `DATABASE_URL` como dono das tabelas e sempre filtram `account_id` explicitamente.
+**What goes into the lead:** name, address, neighborhood, city/state/IBGE code, phone, email, CNPJ, CNAE and opening date (`field_sources.source = "receita"`). Website, Instagram, rating and operating status stay **unknown**. The opening date becomes the `fato:abertura` fact for the AI (“company opened in November 2026, 26 days ago”), so outreach can be generated even without a rating or website.
 
-Na primeira entrada, cada usuário ganha uma conta própria (`ensureAccount`).
+**LGPD.** This is public data, but sole proprietors' phones and emails are often personal. Prospecting relies on legitimate interest: identify yourself, offer an opt-out and use “do not contact” for anyone who asks. The CPF that appears in sole proprietors' legal names is never stored.
 
-## Configurar Google Places (e faturamento)
+## Setting up Supabase
 
-1. No Google Cloud: crie/escolha um projeto, **ative o faturamento**, habilite **Places API (New)**.
-2. Crie uma chave de **servidor** restrita à Places API (New) (e, se possível, aos IPs de saída) → `GOOGLE_PLACES_API_KEY`.
-3. Defina orçamentos e alertas no Cloud Billing e cotas por minuto na API (proteção além do teto do app).
-4. **Antes de produção, leia os termos e políticas vigentes** (Google Maps Platform Terms, Service Specific Terms e políticas do Places API, incluindo armazenamento em cache, atribuições e exibição em mapas). Registre a conclusão e declare só os usos autorizados:
+1. Create a project at supabase.com.
+2. Apply the migrations:
+   - with the CLI: `supabase link --project-ref <ref>` and `supabase db push`; or
+   - paste `supabase/migrations/*.sql` into the SQL Editor (in order).
+   **Do not** apply `db/local/00_supabase_shim.sql` to Supabase (it is only for PGlite).
+3. Auth → Providers: enable *Email*. Under URL Configuration, add `https://YOUR-DOMAIN/auth/callback` as a Redirect URL.
+4. Database → Connection string → **Transaction pooler** (port 6543) → `DATABASE_URL`.
+5. Project Settings → API → `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+6. `SUPABASE_SERVICE_ROLE_KEY` is **not used**. Internal routines (queue, account bootstrap) use the `DATABASE_URL` connection as table owner and always filter `account_id` explicitly.
+
+On first sign-in, each user gets their own account (`ensureAccount`).
+
+## Setting up Google Places (and billing)
+
+1. In Google Cloud: create/choose a project, **enable billing**, enable **Places API (New)**.
+2. Create a **server** key restricted to Places API (New) (and, if possible, to your egress IPs) → `GOOGLE_PLACES_API_KEY`.
+3. Set budgets and alerts in Cloud Billing and per-minute quotas on the API (protection beyond the app's own cap).
+4. **Before production, read the current terms and policies** (Google Maps Platform Terms, Service Specific Terms and Places API policies, including caching, attribution and map display). Record your conclusion and declare only the authorized uses:
    ```
-   PLACES_AUTHORIZED_USES=consulta,exibicao,retencao,score    # exemplo
-   PLACES_RETENTION_CONTENT_DAYS=...                          # conforme a política aplicável
+   PLACES_AUTHORIZED_USES=consulta,exibicao,retencao,score    # example
+   PLACES_RETENTION_CONTENT_DAYS=...                          # per the applicable policy
    ```
-   O que **depende de autorização** e fica desligado por padrão: retenção de conteúdo, busca em lote (estado/Brasil), exportação, uso em score e envio à IA. Sem `consulta`+`retencao`, a descoberta por Places fica desabilitada e a interface explica o motivo; cadastro manual, CSV, score, pipeline e IA continuam funcionando.
-5. Mapa: dados do Places só são exibidos em **Google Maps**. Para o mapa do painel, crie uma **chave separada** restrita à Maps JavaScript API e aos seus domínios → `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`. Sem ela, só leads que não vêm do Places aparecem na prévia esquemática.
-6. Avaliações exibidas na ficha indicam a ordem (relevância) e a atribuição. Nada do payload do Places vai para logs, para a fila persistente (os `payload`s das unidades guardam só termo/região) ou para a Anthropic sem o uso `ia` autorizado.
+   What **depends on authorization** and is off by default: content retention, batch search (state/nationwide), export, use in the score and sending to the AI. Without `consulta` + `retencao`, Places discovery is disabled and the UI explains why; manual entry, CSV, score, pipeline and AI keep working.
+5. Map: Places data is only displayed on **Google Maps**. For the dashboard map, create a **separate key** restricted to the Maps JavaScript API and your domains → `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`. Without it, only non-Places leads appear in the schematic preview.
+6. Reviews shown on the lead page state their order (relevance) and attribution. Nothing from the Places payload goes to logs, to the persistent queue (unit payloads only keep the term/region) or to Anthropic without the `ia` use authorized.
 
-## Configurar Anthropic
+## Setting up Anthropic
 
-`ANTHROPIC_API_KEY` e, opcionalmente, `ANTHROPIC_MODEL` (padrão `claude-haiku-5-5` — confirme o ID vigente na documentação oficial em docs.claude.com). Ajuste `AI_ESTIMATED_COST_PER_CALL_USD` ao preço do modelo escolhido; ele só alimenta estimativas e tetos. O prompt fica em `prompts/abordagem.v1.md`; a versão (nome + hash) é salva em cada rascunho e entra na chave de reuso.
+`ANTHROPIC_API_KEY` and, optionally, `ANTHROPIC_MODEL` (default `claude-haiku-5-5` — confirm the current ID in the official docs at docs.claude.com). Set `AI_ESTIMATED_COST_PER_CALL_USD` to your model's price; it only feeds estimates and caps. The prompt lives in `prompts/abordagem.v1.md`; its version (name + hash) is saved with every draft and is part of the reuse key.
 
-## Deploy na Vercel
+## Deploying to Vercel
 
-1. Importe o repositório na Vercel (framework Next.js detectado).
-2. Limite de upload: CSV/XLSX de até 5 MB. A Vercel recusa corpos de requisição acima de cerca de 4,5 MB em Functions, então arquivos entre 4,5 e 5 MB podem falhar em produção; nesse caso, divida a lista.
-3. Configure as variáveis do `.env.example` (no mínimo `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `CRON_SECRET`, `LOCAL_SESSION_SECRET` qualquer). **Não** defina `APP_MODE=local` — o app se recusa a rodar em modo local na Vercel.
-4. Recursos exigidos:
-   - **Vercel:** Functions Node.js com Fluid compute (duração padrão de 300 s cobre os lotes curtos; a rota do cron usa `maxDuration = 60`), **Cron Jobs** (1/dia no Hobby; frequente no Pro — ver decisão 3).
-   - **Supabase:** Postgres + Auth (plano Free funciona para começar; o pooler em modo transação é obrigatório para serverless).
-   - **Google Cloud:** projeto com faturamento ativo e Places API (New); Maps JavaScript API opcional.
-   - **Anthropic:** conta com créditos de API.
-5. Depois do deploy, entre, configure pesos em **Configurações** e teste uma descoberta por cidade com teto baixo.
-
----
-
-## Privacidade e LGPD (resumo operacional)
-
-Os leads são empresas, mas telefones, nomes de sócios em razões sociais, avaliações com nomes de autores e perfis podem ser **dados pessoais** — dado publicamente acessível continua sujeito à LGPD.
-
-- **Finalidade:** prospecção comercial B2B de serviços de presença digital.
-- **Base legal aplicável:** em geral, **legítimo interesse** (art. 7º, IX) para contato B2B, com teste de balanceamento documentado (LIA) e respeito às expectativas do titular. Valide com assessoria jurídica.
-- **Minimização:** só campos necessários; avaliações limitadas a 5 evidências; nada de payloads de provedores em logs; IA recebe somente fatos autorizados.
-- **Retenção:** dados do Places conforme política por campo (acima); dados próprios enquanto houver relação comercial ou interesse legítimo — defina um prazo (ex.: 12 meses sem interação) e execute limpeza periódica.
-- **Exclusão:** “Excluir lead definitivamente” (na ficha) remove em cascata histórico, evidências e versões. Para eliminar o registro de oposição também, remova antes a marcação “Não contatar” (o registro existe justamente para honrar a oposição). Excluir a linha de `accounts` no banco remove todos os dados da conta em cascata.
-- **Oposição:** “Não contatar” bloqueia abordagens, lotes e reimportações (registro persistente). O resultado “Pediu para não ser contatado” aplica a marcação automaticamente.
-- **Segurança:** RLS em todas as tabelas, sessão e escopo verificados em ações, rotas, jobs, exportação e histórico; chaves privadas só no servidor; proteção SSRF na leitura de sites; cabeçalhos de segurança; limites por conta.
-
-## Segurança — detalhes
-
-- Leitura de sites (busca de Instagram): só HTTP/HTTPS, portas 80/443, sem credenciais na URL, bloqueio de IPs privados/loopback/link-local/CGNAT/multicast/ULA e IPv4 mapeado, validação a **cada redirecionamento**, timeout de 5 s, limite de 512 KB. Resta a janela teórica de *DNS rebinding* entre a checagem e a conexão; para eliminá-la, use um proxy de saída com allowlist.
-- Limites por conta (`LIMIT_*`): descobertas/dia, gerações/dia, exportações/hora, enriquecimentos/dia — contador atômico no banco.
-- Logs: só mensagens operacionais (IDs de job/unidade, status HTTP), sem dados pessoais nem payloads.
+1. Import the repository into Vercel (Next.js is detected).
+2. Upload limit: CSV/XLSX up to 5 MB. Vercel rejects request bodies above roughly 4.5 MB in Functions, so files between 4.5 and 5 MB may fail in production; split the list if so.
+3. Set the variables from `.env.example` (at least `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `CRON_SECRET`, any `LOCAL_SESSION_SECRET`). **Do not** set `APP_MODE=local` — the app refuses to run in local mode on Vercel.
+4. Required resources:
+   - **Vercel:** Node.js Functions with Fluid compute (the default 300 s duration covers short batches; the cron route uses `maxDuration = 60`), **Cron Jobs** (once a day on Hobby; frequent on Pro — see decision 3).
+   - **Supabase:** Postgres + Auth (the Free plan works to start; the transaction-mode pooler is required for serverless).
+   - **Google Cloud:** project with billing enabled and Places API (New); Maps JavaScript API optional.
+   - **Anthropic:** account with API credits.
+5. After deploying, sign in, set the score weights under *Configurações* (Settings) and run a city discovery with a low budget cap.
 
 ---
 
-## O que foi testado
+## Privacy and LGPD (operational summary)
 
-`tests/` (117 testes) cobre:
+Leads are businesses, but phones, partner names inside legal names, reviews with author names and social profiles can be **personal data** — publicly available data is still subject to Brazil's LGPD.
 
-- Importar CSV, revisar duplicatas (mesclar/ignorar/nova unidade), preservar unidades de uma rede, zeros à esquerda, acentos e telefones.
-- Importar .xlsx: gerado no teste com exceljs; cabeçalho, zero à esquerda em código, telefone, nota decimal (`4,6`), célula vazia, fórmula (valor calculado), acentos; arquivo inválido ou com formato não suportado recusado; fluxo completo até `commitImport`; proteção contra "zip bomb" e planilhas grandes demais.
-- Score: desconhecido ≠ ausência verificada; fechado permanentemente = 0 e oculto; máximo 80; exclusividades; pesos editáveis com validação; máximo 0 → 0.
-- Pipeline, resultado e follow-up.
-- Isolamento entre duas contas **pela aplicação e pelo banco** (leads, histórico, jobs, unidades, importações, versões, evidências, chamadas, contadores, registro DNC, exportação; contexto forjado; `anon`).
-- Fila: retomar job interrompido sem duplicar; 40 reservas concorrentes não passam do teto; pausa no teto e retomada após ampliar com confirmação; backoff/`Retry-After`; chamadas incertas contadas; cancelar preserva resultados; lote só com quentes elegíveis.
-- IA: canal respeitado, evidências disponíveis, IDs inexistentes rejeitados, dados insuficientes sem chamada ao modelo, conteúdo externo isolado, campos sem permissão fora do prompt.
-- Contato: abrir WhatsApp não registra envio nem muda etapa; confirmação salva a versão exata; “Não contatar” bloqueia e sobrevive a reimportação e atualização do provedor.
-- Exportação CSV/XLSX segue o filtro e as permissões; neutraliza fórmulas.
-- Retenção por campo do Places; SSRF.
-- CNPJ: zips fictícios no layout da Receita (`tests/fixtures/make_cnpj_fixture.py`, ISO-8859-1): CSV com aspas, só ativas na janela, nome sem CPF, CNAE secundário, município IBGE; WebDAV simulado (PROPFIND), download retomado por `Range` e após queda; atualização que apaga .zip e o mês anterior; primeira base nunca baixa sozinha; no banco: prévia, importação gratuita, fato de abertura liberando a IA, Brasil inteiro com limite e fatias, reimportação sem duplicar com “Não contatar”, isolamento entre contas.
-- Overture: leitura de um GeoParquet fictício com o esquema do Overture (gerado por `tests/fixtures/make_overture_fixture.py`), seleção de grupos de linhas pelas estatísticas de `bbox`, polígono com buraco, filtro por termo/confiança/situação, catálogo STAC simulado, recusa de resposta não parcial; no banco: job gratuito sem chamadas pagas, reexecução sem duplicar, correção manual e “Não contatar” preservados, checkpoint e retomada, pausa, retentativa e falha definitiva, isolamento entre contas.
+- **Purpose:** B2B prospecting for digital-presence services.
+- **Applicable legal basis:** usually **legitimate interest** (art. 7, IX) for B2B contact, with a documented balancing test (LIA) and respect for the data subject's expectations. Validate with legal counsel.
+- **Minimization:** only the necessary fields; reviews capped at 5 pieces of evidence; no provider payloads in logs; the AI only receives authorized facts.
+- **Retention:** Places data per the field policy above; own data while there is a business relationship or legitimate interest — set a period (e.g. 12 months without interaction) and run periodic cleanup.
+- **Deletion:** “Excluir lead definitivamente” (on the lead page) and the bulk *Excluir…* on the list remove history, evidence and versions in cascade. To also remove the opposition record, clear the “do not contact” flag first (the registry exists precisely to honor the opposition). Deleting the `accounts` row removes all of the account's data in cascade.
+- **Opposition:** “do not contact” blocks outreach, batches and re-imports (persistent registry). The outcome “Pediu para não ser contatado” (asked not to be contacted) sets the flag automatically.
+- **Security:** RLS on every table; session and scope checked in actions, routes, jobs, export and history; private keys only on the server; SSRF protection when reading websites; security headers; per-account limits.
 
-`scripts/e2e-local.mjs` percorre a jornada inteira em Chrome real no modo local (capturas em `e2e-shots/`).
+## Security details
+
+- Website reading (Instagram lookup): HTTP/HTTPS only, ports 80/443, no credentials in the URL, blocks private/loopback/link-local/CGNAT/multicast/ULA and IPv4-mapped addresses, validation on **every redirect**, 5 s timeout, 512 KB limit. A theoretical *DNS rebinding* window remains between the check and the connection; to close it, use an egress proxy with an allowlist.
+- Per-account limits (`LIMIT_*`): discoveries/day, generations/day, exports/hour, enrichments/day — atomic counter in the database.
+- Logs: operational messages only (job/unit IDs, HTTP status), no personal data or payloads.
+
+---
+
+## What is tested
+
+`tests/` (117 tests) covers:
+
+- CSV import, duplicate review (merge/skip/new location), keeping separate locations of a chain, leading zeros, accents and phones.
+- .xlsx import: generated in the test with exceljs; header, leading zero in codes, phone, decimal rating (`4,6`), empty cell, formula (computed value), accents; invalid or unsupported files rejected; full flow up to `commitImport`; protection against zip bombs and oversized sheets.
+- Score: unknown ≠ verified absence; permanently closed = 0 and hidden; max 80; exclusivity rules; editable weights with validation; max 0 → 0.
+- Pipeline, outcome and follow-up.
+- Isolation between two accounts **at the application and database level** (leads, history, jobs, units, imports, versions, evidence, calls, counters, do-not-contact registry, export; forged context; `anon`).
+- Queue: resuming an interrupted job without duplicates; 40 concurrent reservations never exceed the cap; pause at the cap and resume after raising it with confirmation; backoff/`Retry-After`; uncertain calls counted; cancel keeps results; batches only with eligible hot leads.
+- AI: channel respected, available evidence, non-existent IDs rejected, insufficient data without calling the model, external content isolated, fields without permission kept out of the prompt.
+- Contact: opening WhatsApp neither logs a send nor changes the stage; confirmation saves the exact version; “do not contact” blocks and survives re-imports and provider refreshes.
+- CSV/XLSX export follows the filter and permissions; neutralizes formulas.
+- Lead list: “most likely to close” filter and ordering (and the same order in export), page size, bulk delete of the page or the whole filter with count check, isolation, do-not-contact still blocking after deletion.
+- Places per-field retention; SSRF.
+- CNPJ: fictitious zips in the Receita Federal layout (`tests/fixtures/make_cnpj_fixture.py`, ISO-8859-1): quoted CSV, only active companies within the window, names without CPF, secondary CNAE, IBGE municipality; simulated WebDAV (PROPFIND), download resumed via `Range` and after a dropped connection; refresh that deletes the .zip files and the previous month; the first download never starts on its own; a failed status write does not block the next attempt; in the database: preview, free import, opening-date fact enabling the AI, nationwide search with limit and time slices, re-import without duplicates keeping “do not contact”, account isolation.
+- Overture: reading a fictitious GeoParquet with the Overture schema (generated by `tests/fixtures/make_overture_fixture.py`), row-group selection by `bbox` statistics, polygon with a hole, term/confidence/status filters, simulated STAC catalog, rejection of non-partial responses; in the database: free job with no paid calls, re-runs without duplicates, manual corrections and “do not contact” preserved, checkpoint and resume, pause, retry and permanent failure, account isolation.
+
+`scripts/e2e-local.mjs` walks through the whole journey in real Chrome in local mode (screenshots in `e2e-shots/`).
+
+The original product specification, in Portuguese, is in [`ESPECIFICACAO.md`](ESPECIFICACAO.md).
